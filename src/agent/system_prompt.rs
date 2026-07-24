@@ -138,9 +138,7 @@ impl SystemPromptBuilder {
             prompt.push_str(
                 "\n\nThe following skills provide specialized instructions for specific tasks.\n",
             );
-            prompt.push_str(
-                "Read the full skill file when the task matches its description.\n",
-            );
+            prompt.push_str("Read the full skill file when the task matches its description.\n");
             prompt.push_str(
                 "When a skill file references a relative path, resolve it against the skill directory "
             );
