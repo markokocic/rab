@@ -432,6 +432,10 @@ pub fn refresh_agent_config(app: &mut App) {
         .has_read_tool(has_read_tool)
         .cwd(&app.cwd)
         .build();
+    // Push to running agent so the next turn uses it
+    if let Some(ref mut agent) = app.agent {
+        agent.system_prompt = new_system_prompt.clone();
+    }
     app.system_prompt = new_system_prompt;
 }
 
