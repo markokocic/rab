@@ -395,30 +395,32 @@ impl TUI {
         // Render root container (includes overlay compositing internally)
         let mut lines = self.root.render(width);
 
-        // Pad to terminal height so the footer (last child) is always at the
-        // bottom of the terminal viewport, even when chat content is short.
-        // Overlays handle their own padding via composite_overlays, so this
+        // Pad to terminal height so the last few children (spacer + editor + footer)
+        // are always at the bottom of the terminal viewport, even when chat content
+        // is short. Overlays handle their own padding via composite_overlays, so this
         // only applies when no overlays are active.
         //
-        // Insert padding BEFORE the last child, not after, so the footer
-        // always sits at the bottom of the terminal.
+        // This also keeps the bottom bar anchored during streaming: as the streaming
+        // component grows, the content above the bottom bar expands but the editor
+        // and footer stay at fixed positions, avoiding unnecessary full-screen diffs.
         if !self.has_overlays() && lines.len() < height {
-            let footer_count = self
-                .root
-                .children_mut()
-                .last_mut()
-                .map(|c| c.render(width).len())
-                .unwrap_or(0);
-            if footer_count > 0 && footer_count < lines.len() {
-                // Extract the last child's lines (pinned to bottom)
-                let footer_start = lines.len() - footer_count;
-                let footer_part: Vec<String> = lines.drain(footer_start..).collect();
-                // Pad remaining content, leaving room for footer at the bottom
-                lines.resize(height - footer_part.len(), String::new());
-                // Re-append footer at the very end
-                lines.extend(footer_part);
+            let n = self.root.children().len();
+            // Bottom bar: spacer(1) + editor + footer (last 3 children)
+            let bottom_count: usize = if n >= 3 {
+                let mut count = 0;
+                for i in (n - 3)..n {
+                    count += self.root.children_mut()[i].render(width).len();
+                }
+                count
             } else {
-                // Fallback if we can't identify footer boundaries
+                0
+            };
+            if bottom_count > 0 && bottom_count < lines.len() {
+                let split_at = lines.len() - bottom_count;
+                let bottom: Vec<String> = lines.split_off(split_at);
+                lines.resize(height - bottom.len(), String::new());
+                lines.extend(bottom);
+            } else {
                 lines.resize(height, String::new());
             }
         }
