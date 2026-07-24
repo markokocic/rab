@@ -399,8 +399,28 @@ impl TUI {
         // bottom of the terminal viewport, even when chat content is short.
         // Overlays handle their own padding via composite_overlays, so this
         // only applies when no overlays are active.
+        //
+        // Insert padding BEFORE the last child, not after, so the footer
+        // always sits at the bottom of the terminal.
         if !self.has_overlays() && lines.len() < height {
-            lines.resize(height, String::new());
+            let footer_count = self
+                .root
+                .children_mut()
+                .last_mut()
+                .map(|c| c.render(width).len())
+                .unwrap_or(0);
+            if footer_count > 0 && footer_count < lines.len() {
+                // Extract the last child's lines (pinned to bottom)
+                let footer_start = lines.len() - footer_count;
+                let footer_part: Vec<String> = lines.drain(footer_start..).collect();
+                // Pad remaining content, leaving room for footer at the bottom
+                lines.resize(height - footer_part.len(), String::new());
+                // Re-append footer at the very end
+                lines.extend(footer_part);
+            } else {
+                // Fallback if we can't identify footer boundaries
+                lines.resize(height, String::new());
+            }
         }
 
         // Normalize terminal output
