@@ -522,6 +522,12 @@ fn break_long_word(word: &str, width: usize, tracker: &mut AnsiState) -> Vec<Str
         let rest = &word[i..];
         let mut grapheme_end = i;
         for g in rest.graphemes(true) {
+            // ANSI escape sequences must be handled as complete units by
+            // the outer loop. If we encounter an ESC byte here, stop the
+            // inner loop so the outer loop processes the full escape.
+            if g.as_bytes().first() == Some(&0x1b) {
+                break;
+            }
             grapheme_end += g.len();
             let g_width = grapheme_width(g);
 
@@ -990,6 +996,67 @@ mod tests {
         // Each continuation line should start with red code
         for line in wrapped.iter().skip(1) {
             assert!(line.starts_with("\x1b[31m"));
+        }
+    }
+
+    #[test]
+    fn test_break_long_word_embedded_ansi() {
+        // Regression test: embedded ANSI codes within a word (no spaces) must
+        // not be treated as visible characters by break_long_word.
+        //
+        // Simulates syntect-highlighted path:  /dir/file
+        // where / is an operator (color 1) and dir/file is identifier (color 2).
+        // The embedded ANSI codes after the first visible char were previously
+        // consumed byte-by-byte by the inner grapheme loop (each counted as
+        // width 1), causing garbled output and broken escape sequences.
+        let word = format!(
+            "{op}/\x1b[0m{id}dir\x1b[0m{op}/\x1b[0m{id}file\x1b[0m",
+            op = "\x1b[38;2;200;100;50m",
+            id = "\x1b[38;2;50;200;100m",
+        );
+
+        let width = 4; // narrow to force wrapping
+        let mut tracker = AnsiState::new();
+        let lines = break_long_word(&word, width, &mut tracker);
+
+        // Verify: no ANSI parameter fragments visible in output.
+        // Each line must either start with a valid ANSI escape or have no ESC.
+        for line in &lines {
+            let bytes = line.as_bytes();
+            let mut j = 0;
+            while j < bytes.len() {
+                if bytes[j] == 0x1b {
+                    // Must be a complete ANSI code: \x1b[...m
+                    assert!(
+                        j + 1 < bytes.len() && bytes[j + 1] == b'[',
+                        "Stray ESC without '[' at byte {} in line: {:?}",
+                        j, line
+                    );
+                    // Find the terminating byte (0x40-0x7e)
+                    let mut k = j + 2;
+                    while k < bytes.len() && !(0x40..=0x7e).contains(&bytes[k]) {
+                        k += 1;
+                    }
+                    assert!(
+                        k < bytes.len(),
+                        "Unterminated ANSI code at byte {} in line: {:?}",
+                        j, line
+                    );
+                    j = k + 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+
+        // Verify no line exceeds width
+        for line in &lines {
+            let visible = visible_width(line);
+            assert!(
+                visible <= width,
+                "Line visible width {} exceeds {}: {:?}",
+                visible, width, line
+            );
         }
     }
 
