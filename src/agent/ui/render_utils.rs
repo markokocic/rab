@@ -14,11 +14,11 @@ pub fn pad_to_width(s: &str, width: usize) -> String {
 pub fn thinking_level_color(level: &str) -> Option<&'static str> {
     match level {
         "off" | "none" => None,
-        "minimal" => Some("thinking_level_low"),
-        "low" => Some("thinking_level_low"),
-        "medium" => Some("thinking_level_medium"),
-        "high" => Some("thinking_level_high"),
-        "xhigh" | "max" => Some("thinking_level_xhigh"),
+        "minimal" => Some("thinkingMinimal"),
+        "low" => Some("thinkingLow"),
+        "medium" => Some("thinkingMedium"),
+        "high" => Some("thinkingHigh"),
+        "xhigh" | "max" => Some("thinkingXhigh"),
         _ => None,
     }
 }

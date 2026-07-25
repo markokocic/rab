@@ -182,7 +182,8 @@ impl ChatEditor {
                 "low" => "thinkingLow",
                 "medium" => "thinkingMedium",
                 "high" => "thinkingHigh",
-                "xhigh" | "max" => "thinkingXhigh",
+                "xhigh" => "thinkingXhigh",
+                "max" => "thinkingMax",
                 _ => "thinkingOff",
             };
             let ansi = theme.fg(color_name, "").to_string();

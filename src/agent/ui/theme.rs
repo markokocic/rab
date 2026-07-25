@@ -374,6 +374,7 @@ pub mod color {
     pub const ThinkingMinimal: &str = "thinkingMinimal";
     pub const ThinkingOff: &str = "thinkingOff";
     pub const ThinkingText: &str = "thinkingText";
+    pub const ThinkingMax: &str = "thinkingMax";
     pub const ThinkingXhigh: &str = "thinkingXhigh";
     pub const ToolDiffAdded: &str = "toolDiffAdded";
     pub const ToolDiffContext: &str = "toolDiffContext";
@@ -428,6 +429,7 @@ pub mod color {
         "thinkingMinimal",
         "thinkingOff",
         "thinkingText",
+        "thinkingMax",
         "thinkingXhigh",
         "toolDiffAdded",
         "toolDiffContext",
@@ -631,10 +633,11 @@ fn fallback_theme() -> RabTheme {
         ("error", "#cc6666"),
         ("warning", "#ffff00"),
         ("thinkingText", "#808080"),
-        ("thinking_level_low", "#5f87af"),
-        ("thinking_level_medium", "#81a2be"),
-        ("thinking_level_high", "#b294bb"),
-        ("thinking_level_xhigh", "#d183e8"),
+        ("thinkingLow", "#5f87af"),
+        ("thinkingMedium", "#81a2be"),
+        ("thinkingHigh", "#b294bb"),
+        ("thinkingXhigh", "#d183e8"),
+        ("thinkingMax", "#ff5fff"),
         ("userMessageBg", "#343541"),
         ("toolPendingBg", "#282832"),
         ("toolSuccessBg", "#283228"),
