@@ -170,11 +170,33 @@ impl Screen {
 
         self.sync_begin(&mut buf);
 
-        for (i, line) in lines.iter().enumerate() {
-            if i > 0 {
-                buf.push_str("\r\n");
+        let buffer_len = height.max(lines.len());
+        let viewport_top = buffer_len.saturating_sub(height);
+
+        if clear && lines.len() > height {
+            // Full redraw with clear: only write the visible portion
+            // (last `height` lines) instead of all lines from the top.
+            // Writing everything from line 0 causes the terminal to
+            // scroll through the entire session content, which appears
+            // as a visible flash on slow terminals (Termux) or during
+            // resize events on any platform.
+            //
+            // The diff renderer still tracks `prev_lines` as the full
+            // content for subsequent differential updates.
+            let start = viewport_top;
+            for (i, line) in lines.iter().enumerate().skip(start) {
+                if i > start {
+                    buf.push_str("\r\n");
+                }
+                buf.push_str(line);
             }
-            buf.push_str(line);
+        } else {
+            for (i, line) in lines.iter().enumerate() {
+                if i > 0 {
+                    buf.push_str("\r\n");
+                }
+                buf.push_str(line);
+            }
         }
 
         self.sync_end(&mut buf);
@@ -188,8 +210,7 @@ impl Screen {
         } else {
             self.max_lines_rendered = self.max_lines_rendered.max(lines.len());
         }
-        let buffer_len = height.max(lines.len());
-        self.prev_viewport_top = buffer_len.saturating_sub(height);
+        self.prev_viewport_top = viewport_top;
         self.prev_lines = lines.to_vec();
         self.prev_width = width as u16;
         self.prev_height = height as u16;
