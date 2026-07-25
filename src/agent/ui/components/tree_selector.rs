@@ -62,9 +62,10 @@ struct FlatNode {
     entry_id: String,
     /// Visual indent level (0 = root, 1 = child, etc.)
     indent: usize,
-    /// Whether this node is the last child of its parent
+    /// Whether this node is the last child of its parent.
+    /// Only used for rendering (└ vs ├) when `show_connector` is true.
     is_last: bool,
-    /// Whether to show a connector (├─/└─) before content
+    /// Whether to show a connector (├/└) before content
     show_connector: bool,
     /// Gutters: for each ancestor level where a connector was shown,
     /// whether to continue the vertical line (│) for non-last ancestors.
@@ -275,13 +276,11 @@ impl Component for TreeSelector {
         let mut lines: Vec<String> = Vec::new();
 
         if self.flat_nodes.is_empty() {
-            lines.push(String::new());
             lines.push(theme.dim("  No session entries"));
             return lines;
         }
 
         // ── Title bar ──
-        lines.push(String::new());
         lines.push(format!("  {}", theme.bold(&theme.accent("Session Tree"))));
         lines.push(theme.dim("  Browse session history · Enter to navigate · Type to search"));
         lines.push(String::new());
@@ -438,7 +437,7 @@ impl TreeSelector {
         } else if node.is_on_active_path {
             theme.dim("• ")
         } else {
-            "  ".to_string()
+            String::new()
         };
 
         // ── Role label ──
@@ -493,19 +492,11 @@ impl TreeSelector {
         );
         let final_line = if is_selected { theme.bold(&raw) } else { raw };
 
-        // Cursor indicator
-        let cursor = if is_selected {
-            theme.fg("accent", "› ")
-        } else {
-            "  ".to_string()
-        };
-
-        let full = format!("{}{}", cursor, final_line);
-        truncate_to_width(&full, width, "", false)
+        truncate_to_width(&final_line, width, "", false)
     }
 
     fn build_tree_prefix(&self, node: &FlatNode) -> String {
-        let total_chars = node.indent * 3;
+        let total_chars = node.indent;
         if total_chars == 0 {
             return String::new();
         }
@@ -518,31 +509,17 @@ impl TreeSelector {
 
         let mut chars: Vec<&str> = Vec::with_capacity(total_chars);
         for i in 0..total_chars {
-            let level = i / 3;
-            let pos_in_level = i % 3;
-
-            let ch = if let Some((_, show)) = node.gutters.iter().find(|(l, _)| *l == level) {
+            if let Some((_, show)) = node.gutters.iter().find(|(l, _)| *l == i) {
                 // Gutter at this level
-                if pos_in_level == 0 {
-                    if *show { "│" } else { " " }
-                } else {
-                    " "
-                }
+                chars.push(if *show { "│" } else { " " });
             } else if let Some(cpos) = connector_position
-                && level == cpos
+                && i == cpos
             {
                 // Connector at this level
-                if pos_in_level == 0 {
-                    if node.is_last { "└" } else { "├" }
-                } else if pos_in_level == 1 {
-                    "─"
-                } else {
-                    " "
-                }
+                chars.push(if node.is_last { "└" } else { "├" });
             } else {
-                " "
-            };
-            chars.push(ch);
+                chars.push(" ");
+            }
         }
 
         chars.concat()
@@ -603,20 +580,8 @@ fn flatten_tree(
     let mut result: Vec<FlatNode> = Vec::with_capacity(entries.len());
     let mut stack: Vec<StackItem> = Vec::new();
 
-    // Push roots in reverse so first root is processed first
-    for (i, entry) in roots.iter().enumerate().rev() {
-        let is_last = i == 0;
-        stack.push(StackItem {
-            entry,
-            indent: 0,
-            parent_has_multiple: roots.len() > 1,
-            is_last,
-            gutters: vec![],
-        });
-    }
-
-    // Also handle orphans: entries whose parent_id points to a non-existent entry.
-    // These aren't in children[None] so they wouldn't be picked up as roots above.
+    // Push orphans first so they end up at the bottom of the stack
+    // and appear after legitimate chronological roots.
     for entry in entries {
         if let Some(ref pid) = entry.parent_id
             && !entry_map.contains_key(pid.as_str())
@@ -631,6 +596,19 @@ fn flatten_tree(
                 gutters: vec![],
             });
         }
+    }
+
+    // Push roots in reverse so first root is processed first (LIFO).
+    // Roots go on top of orphans, so they appear before orphans.
+    for (i, entry) in roots.iter().enumerate().rev() {
+        let is_last = i == 0;
+        stack.push(StackItem {
+            entry,
+            indent: 0,
+            parent_has_multiple: roots.len() > 1,
+            is_last,
+            gutters: vec![],
+        });
     }
 
     while let Some(item) = stack.pop() {
@@ -699,7 +677,14 @@ fn flatten_tree(
 fn entry_display_info(entry: &SessionEntry) -> (&'static str, bool, String) {
     match &entry.message {
         AgentMessage::Llm(msg) => match msg {
-            Message::User { content, .. } => ("user", false, extract_text_content(content, 120)),
+            Message::User { content, .. } => {
+                let text = extract_text_content(content, 120);
+                if text.is_empty() {
+                    ("user", false, "(no text)".to_string())
+                } else {
+                    ("user", false, text)
+                }
+            }
             Message::Assistant {
                 content,
                 stop_reason,
