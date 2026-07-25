@@ -194,6 +194,25 @@
           "baseUrl": "https://api.anthropic.com",
           "contextWindow": 1000000,
           "cost": {
+            "cacheRead": 0.5,
+            "cacheWrite": 6.25,
+            "input": 5.0,
+            "output": 25.0
+          },
+          "id": "claude-opus-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Claude Opus 5",
+          "reasoning": true
+        },
+        {
+          "api": "anthropic-messages",
+          "baseUrl": "https://api.anthropic.com",
+          "contextWindow": 1000000,
+          "cost": {
             "cacheRead": 0.3,
             "cacheWrite": 3.75,
             "input": 3.0,
@@ -1052,6 +1071,37 @@
             "supportsUsageInStreaming": true,
             "thinkingFormat": "openai"
           },
+          "contextWindow": 1000000,
+          "cost": {
+            "cacheRead": 0.5,
+            "cacheWrite": 6.25,
+            "input": 5.0,
+            "output": 25.0
+          },
+          "id": "claude-opus-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 64000,
+          "name": "Claude Opus 5",
+          "reasoning": true
+        },
+        {
+          "api": "openai-completions",
+          "baseUrl": "https://api.individual.githubcopilot.com/v1",
+          "compat": {
+            "maxTokensField": "max_completion_tokens",
+            "requiresAssistantAfterToolResult": false,
+            "requiresReasoningContentOnAssistantMessages": false,
+            "requiresToolResultName": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "supportsThinkingControl": false,
+            "supportsUsageInStreaming": true,
+            "thinkingFormat": "openai"
+          },
           "contextWindow": 216000,
           "cost": {
             "cacheRead": 0.3,
@@ -1764,7 +1814,7 @@
         {
           "api": "google-generative-ai",
           "baseUrl": "https://generativelanguage.googleapis.com/v1",
-          "contextWindow": 1048576,
+          "contextWindow": 131072,
           "cost": {
             "cacheRead": 0.2,
             "cacheWrite": 0.0,
@@ -1777,13 +1827,13 @@
             "image"
           ],
           "maxTokens": 65536,
-          "name": "Deep Research Max Preview",
+          "name": "Deep Research Max Preview (Apr-21-2026)",
           "reasoning": true
         },
         {
           "api": "google-generative-ai",
           "baseUrl": "https://generativelanguage.googleapis.com/v1",
-          "contextWindow": 1048576,
+          "contextWindow": 131072,
           "cost": {
             "cacheRead": 0.2,
             "cacheWrite": 0.0,
@@ -1796,13 +1846,13 @@
             "image"
           ],
           "maxTokens": 65536,
-          "name": "Gemini Deep Research Preview",
+          "name": "Deep Research Preview (Apr-21-2026)",
           "reasoning": true
         },
         {
           "api": "google-generative-ai",
           "baseUrl": "https://generativelanguage.googleapis.com/v1",
-          "contextWindow": 128000,
+          "contextWindow": 131072,
           "cost": {
             "cacheRead": 0.0,
             "cacheWrite": 0.0,
@@ -1814,8 +1864,8 @@
             "text",
             "image"
           ],
-          "maxTokens": 64000,
-          "name": "Gemini 2.5 Computer Use Preview",
+          "maxTokens": 65536,
+          "name": "Gemini 2.5 Computer Use Preview 10-2025",
           "reasoning": true
         },
         {
@@ -1928,7 +1978,7 @@
             "text",
             "image"
           ],
-          "maxTokens": 4096,
+          "maxTokens": 65536,
           "name": "Nano Banana 2 Lite",
           "reasoning": true
         },
@@ -6080,43 +6130,6 @@
         {
           "api": "openai-responses",
           "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 8192,
-          "cost": {
-            "cacheRead": 0.0,
-            "cacheWrite": 0.0,
-            "input": 30.0,
-            "output": 60.0
-          },
-          "id": "gpt-4",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 8192,
-          "name": "GPT-4",
-          "reasoning": false
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 128000,
-          "cost": {
-            "cacheRead": 0.0,
-            "cacheWrite": 0.0,
-            "input": 10.0,
-            "output": 30.0
-          },
-          "id": "gpt-4-turbo",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 4096,
-          "name": "GPT-4 Turbo",
-          "reasoning": false
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
           "contextWindow": 1047576,
           "cost": {
             "cacheRead": 0.5,
@@ -6155,25 +6168,6 @@
         {
           "api": "openai-responses",
           "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 1047576,
-          "cost": {
-            "cacheRead": 0.025,
-            "cacheWrite": 0.0,
-            "input": 0.1,
-            "output": 0.4
-          },
-          "id": "gpt-4.1-nano",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 32768,
-          "name": "GPT-4.1 nano",
-          "reasoning": false
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
           "contextWindow": 128000,
           "cost": {
             "cacheRead": 1.25,
@@ -6188,25 +6182,6 @@
           ],
           "maxTokens": 16384,
           "name": "GPT-4o",
-          "reasoning": false
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 128000,
-          "cost": {
-            "cacheRead": 0.0,
-            "cacheWrite": 0.0,
-            "input": 5.0,
-            "output": 15.0
-          },
-          "id": "gpt-4o-2024-05-13",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 4096,
-          "name": "GPT-4o (2024-05-13)",
           "reasoning": false
         },
         {
@@ -6283,28 +6258,6 @@
           ],
           "maxTokens": 128000,
           "name": "GPT-5",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 400000,
-          "cost": {
-            "cacheRead": 0.125,
-            "cacheWrite": 0.0,
-            "input": 1.25,
-            "output": 10.0
-          },
-          "id": "gpt-5-codex",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 128000,
-          "name": "GPT-5-Codex",
           "reasoning": true,
           "thinkingLevelMap": {
             "off": null
@@ -6401,94 +6354,6 @@
         {
           "api": "openai-responses",
           "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 128000,
-          "cost": {
-            "cacheRead": 0.125,
-            "cacheWrite": 0.0,
-            "input": 1.25,
-            "output": 10.0
-          },
-          "id": "gpt-5.1-chat-latest",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 16384,
-          "name": "GPT-5.1 Chat",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 400000,
-          "cost": {
-            "cacheRead": 0.125,
-            "cacheWrite": 0.0,
-            "input": 1.25,
-            "output": 10.0
-          },
-          "id": "gpt-5.1-codex",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 128000,
-          "name": "GPT-5.1 Codex",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 400000,
-          "cost": {
-            "cacheRead": 0.125,
-            "cacheWrite": 0.0,
-            "input": 1.25,
-            "output": 10.0
-          },
-          "id": "gpt-5.1-codex-max",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 128000,
-          "name": "GPT-5.1 Codex Max",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 400000,
-          "cost": {
-            "cacheRead": 0.025,
-            "cacheWrite": 0.0,
-            "input": 0.25,
-            "output": 2.0
-          },
-          "id": "gpt-5.1-codex-mini",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 128000,
-          "name": "GPT-5.1 Codex mini",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
           "contextWindow": 400000,
           "cost": {
             "cacheRead": 0.175,
@@ -6526,29 +6391,6 @@
           ],
           "maxTokens": 16384,
           "name": "GPT-5.2 Chat",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "off": null,
-            "xhigh": "xhigh"
-          }
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 400000,
-          "cost": {
-            "cacheRead": 0.175,
-            "cacheWrite": 0.0,
-            "input": 1.75,
-            "output": 14.0
-          },
-          "id": "gpt-5.2-codex",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 128000,
-          "name": "GPT-5.2 Codex",
           "reasoning": true,
           "thinkingLevelMap": {
             "off": null,
@@ -6907,44 +6749,6 @@
           "baseUrl": "https://api.openai.com/v1/v1",
           "contextWindow": 200000,
           "cost": {
-            "cacheRead": 7.5,
-            "cacheWrite": 0.0,
-            "input": 15.0,
-            "output": 60.0
-          },
-          "id": "o1",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 100000,
-          "name": "o1",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
-            "cacheRead": 0.0,
-            "cacheWrite": 0.0,
-            "input": 150.0,
-            "output": 600.0
-          },
-          "id": "o1-pro",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 100000,
-          "name": "o1-pro",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
             "cacheRead": 0.5,
             "cacheWrite": 0.0,
             "input": 2.0,
@@ -6964,43 +6768,6 @@
           "baseUrl": "https://api.openai.com/v1/v1",
           "contextWindow": 200000,
           "cost": {
-            "cacheRead": 2.5,
-            "cacheWrite": 0.0,
-            "input": 10.0,
-            "output": 40.0
-          },
-          "id": "o3-deep-research",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 100000,
-          "name": "o3-deep-research",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
-            "cacheRead": 0.55,
-            "cacheWrite": 0.0,
-            "input": 1.1,
-            "output": 4.4
-          },
-          "id": "o3-mini",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 100000,
-          "name": "o3-mini",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
             "cacheRead": 0.0,
             "cacheWrite": 0.0,
             "input": 20.0,
@@ -7013,44 +6780,6 @@
           ],
           "maxTokens": 100000,
           "name": "o3-pro",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
-            "cacheRead": 0.275,
-            "cacheWrite": 0.0,
-            "input": 1.1,
-            "output": 4.4
-          },
-          "id": "o4-mini",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 100000,
-          "name": "o4-mini",
-          "reasoning": true
-        },
-        {
-          "api": "openai-responses",
-          "baseUrl": "https://api.openai.com/v1/v1",
-          "contextWindow": 200000,
-          "cost": {
-            "cacheRead": 0.5,
-            "cacheWrite": 0.0,
-            "input": 2.0,
-            "output": 8.0
-          },
-          "id": "o4-mini-deep-research",
-          "input": [
-            "text",
-            "image"
-          ],
-          "maxTokens": 100000,
-          "name": "o4-mini-deep-research",
           "reasoning": true
         }
       ],
@@ -7255,6 +6984,25 @@
             "max": "max",
             "xhigh": "xhigh"
           }
+        },
+        {
+          "api": "anthropic-messages",
+          "baseUrl": "https://opencode.ai/zen",
+          "contextWindow": 1000000,
+          "cost": {
+            "cacheRead": 0.5,
+            "cacheWrite": 6.25,
+            "input": 5.0,
+            "output": 25.0
+          },
+          "id": "claude-opus-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Claude Opus 5",
+          "reasoning": true
         },
         {
           "api": "anthropic-messages",
@@ -9646,6 +9394,68 @@
           },
           "contextWindow": 1000000,
           "cost": {
+            "cacheRead": 0.5,
+            "cacheWrite": 6.25,
+            "input": 5.0,
+            "output": 25.0
+          },
+          "id": "anthropic/claude-opus-5",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Claude Opus 5",
+          "reasoning": true
+        },
+        {
+          "api": "openai-completions",
+          "baseUrl": "https://openrouter.ai/api/v1",
+          "compat": {
+            "maxTokensField": "max_completion_tokens",
+            "requiresAssistantAfterToolResult": false,
+            "requiresReasoningContentOnAssistantMessages": false,
+            "requiresToolResultName": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsStore": false,
+            "supportsThinkingControl": false,
+            "supportsUsageInStreaming": true,
+            "thinkingFormat": "openai"
+          },
+          "contextWindow": 1000000,
+          "cost": {
+            "cacheRead": 1.0,
+            "cacheWrite": 12.5,
+            "input": 10.0,
+            "output": 50.0
+          },
+          "id": "anthropic/claude-opus-5-fast",
+          "input": [
+            "text",
+            "image"
+          ],
+          "maxTokens": 128000,
+          "name": "Claude Opus 5 (Fast)",
+          "reasoning": true
+        },
+        {
+          "api": "openai-completions",
+          "baseUrl": "https://openrouter.ai/api/v1",
+          "compat": {
+            "maxTokensField": "max_completion_tokens",
+            "requiresAssistantAfterToolResult": false,
+            "requiresReasoningContentOnAssistantMessages": false,
+            "requiresToolResultName": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": true,
+            "supportsStore": false,
+            "supportsThinkingControl": false,
+            "supportsUsageInStreaming": true,
+            "thinkingFormat": "openai"
+          },
+          "contextWindow": 1000000,
+          "cost": {
             "cacheRead": 0.3,
             "cacheWrite": 3.75,
             "input": 3.0,
@@ -10284,10 +10094,10 @@
           },
           "contextWindow": 1048576,
           "cost": {
-            "cacheRead": 0.0196,
+            "cacheRead": 0.01876,
             "cacheWrite": 0.0,
-            "input": 0.098,
-            "output": 0.196
+            "input": 0.0938,
+            "output": 0.1876
           },
           "id": "deepseek/deepseek-v4-flash",
           "input": [
@@ -10916,10 +10726,10 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.09,
+            "cacheRead": 0.0,
             "cacheWrite": 0.0,
-            "input": 0.12,
-            "output": 0.35
+            "input": 0.14,
+            "output": 0.4
           },
           "id": "google/gemma-4-31b-it",
           "input": [
@@ -12283,10 +12093,10 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.16,
+            "cacheRead": 0.15,
             "cacheWrite": 0.0,
-            "input": 0.82,
-            "output": 3.75
+            "input": 0.78,
+            "output": 3.5
           },
           "id": "moonshotai/kimi-k2.7-code",
           "input": [
@@ -12500,8 +12310,8 @@
           "cost": {
             "cacheRead": 0.0,
             "cacheWrite": 0.0,
-            "input": 0.08,
-            "output": 0.45
+            "input": 0.085,
+            "output": 0.4
           },
           "id": "nvidia/nemotron-3-super-120b-a12b",
           "input": [
@@ -12558,10 +12368,10 @@
           },
           "contextWindow": 512288,
           "cost": {
-            "cacheRead": 0.1,
+            "cacheRead": 0.2,
             "cacheWrite": 0.0,
-            "input": 0.5,
-            "output": 2.2
+            "input": 0.6,
+            "output": 3.6
           },
           "id": "nvidia/nemotron-3-ultra-550b-a55b",
           "input": [
@@ -15367,10 +15177,10 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.0,
+            "cacheRead": 0.07,
             "cacheWrite": 0.0,
-            "input": 0.15,
-            "output": 1.2
+            "input": 0.1,
+            "output": 1.1
           },
           "id": "qwen/qwen3-next-80b-a3b-instruct",
           "input": [
@@ -15892,17 +15702,17 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.12,
+            "cacheRead": 0.0,
             "cacheWrite": 0.0,
-            "input": 0.6,
-            "output": 3.6
+            "input": 0.289,
+            "output": 2.4
           },
           "id": "qwen/qwen3.6-27b",
           "input": [
             "text",
             "image"
           ],
-          "maxTokens": 262144,
+          "maxTokens": 131072,
           "name": "Qwen3.6 27B",
           "reasoning": true
         },
@@ -16290,16 +16100,16 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.035,
+            "cacheRead": 0.033,
             "cacheWrite": 0.0,
-            "input": 0.14,
-            "output": 0.58
+            "input": 0.132,
+            "output": 0.528
           },
           "id": "tencent/hy3",
           "input": [
             "text"
           ],
-          "maxTokens": 262144,
+          "maxTokens": 128000,
           "name": "Hy3",
           "reasoning": true
         },
@@ -16928,10 +16738,10 @@
           },
           "contextWindow": 1048576,
           "cost": {
-            "cacheRead": 0.14924,
+            "cacheRead": 0.14794,
             "cacheWrite": 0.0,
-            "input": 0.8036,
-            "output": 2.5256
+            "input": 0.7966,
+            "output": 2.5036
           },
           "id": "z-ai/glm-5.2",
           "input": [

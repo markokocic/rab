@@ -10,7 +10,7 @@ use serde_json::Value;
 
 const MODELS_DEV_URL: &str = "https://models.dev/api.json";
 /// Relative path to the models catalog, checked against CWD.
-const OUTPUT_PATH: &str = "provider/src/models.json";
+const OUTPUT_PATH: &str = "src/provider/models.json";
 
 /// Describes a target provider for model generation.
 struct ProviderInfo {
