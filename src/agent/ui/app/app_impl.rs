@@ -44,7 +44,8 @@ use super::handlers::compose_ui;
 use super::handlers::handle_input;
 use super::overlays::{
     apply_settings_change, open_extensions_selector, open_model_selector,
-    open_scoped_models_selector, open_settings, show_help_overlay, show_summarization_prompt,
+    open_scoped_models_selector, open_settings, open_tree_selector, show_help_overlay,
+    show_summarization_prompt,
 };
 use super::types::{OverlayResult, PendingLabelChanges};
 use crate::tui::components::Text;
@@ -1035,7 +1036,7 @@ pub async fn run(config: AppConfig, session: AgentSession) -> anyhow::Result<()>
                         }
                     }
                     OverlayResult::TreeReopen(_entry_id) => {
-                        show_status(&mut app, "Session tree view temporarily disabled.");
+                        open_tree_selector(&mut app, &mut tui);
                     }
                 }
                 dirty = true;
@@ -1202,7 +1203,7 @@ pub async fn run(config: AppConfig, session: AgentSession) -> anyhow::Result<()>
                     }
                 }
                 CommandResult::SessionTree => {
-                    show_status(&mut app, "Session tree view temporarily disabled.");
+                    open_tree_selector(&mut app, &mut tui);
                 }
                 CommandResult::ForkSession { message_id: None } => {
                     let user_messages: Vec<

@@ -477,13 +477,13 @@ impl Theme for RabTheme {
 
 // ── Global Theme State ───────────────────────────────────────────
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{OnceLock, RwLock};
 
-static THEME: OnceLock<Mutex<RabTheme>> = OnceLock::new();
+static THEME: OnceLock<RwLock<RabTheme>> = OnceLock::new();
 static THEME_MODE: AtomicU16 = AtomicU16::new(1); // 1=truecolor
 
-fn get_theme_lock() -> &'static Mutex<RabTheme> {
-    THEME.get_or_init(|| Mutex::new(fallback_theme()))
+fn get_theme_lock() -> &'static RwLock<RabTheme> {
+    THEME.get_or_init(|| RwLock::new(fallback_theme()))
 }
 
 /// Initialize the theme system. Call once at startup.
@@ -502,7 +502,7 @@ pub fn init_theme(theme_name: Option<&str>, force_256: bool) {
     match load_theme_config(name) {
         Ok(config) => {
             let theme = RabTheme::from_config(&config, mode);
-            if let Ok(mut t) = get_theme_lock().lock() {
+            if let Ok(mut t) = get_theme_lock().write() {
                 *t = theme;
             }
         }
@@ -512,7 +512,7 @@ pub fn init_theme(theme_name: Option<&str>, force_256: bool) {
                 && let Ok(config) = load_theme_config("dark")
             {
                 let theme = RabTheme::from_config(&config, mode);
-                if let Ok(mut t) = get_theme_lock().lock() {
+                if let Ok(mut t) = get_theme_lock().write() {
                     *t = theme;
                 }
             }
@@ -578,8 +578,8 @@ pub fn get_available_themes() -> Vec<String> {
 }
 
 /// Get the current theme.
-pub fn current_theme() -> std::sync::MutexGuard<'static, RabTheme> {
-    get_theme_lock().lock().expect("Theme lock poisoned")
+pub fn current_theme() -> std::sync::RwLockReadGuard<'static, RabTheme> {
+    get_theme_lock().read().expect("Theme lock poisoned")
 }
 
 /// Set a new theme by name. Returns success/error.
@@ -590,7 +590,7 @@ pub fn set_theme(name: &str) -> Result<(), String> {
     };
     let config = load_theme_config(name)?;
     let theme = RabTheme::from_config(&config, mode);
-    if let Ok(mut t) = get_theme_lock().lock() {
+    if let Ok(mut t) = get_theme_lock().write() {
         *t = theme;
     }
     Ok(())

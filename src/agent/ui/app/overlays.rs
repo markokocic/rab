@@ -870,3 +870,29 @@ pub fn apply_settings_change(app: &mut App, id: &str, new_value: &str) {
         _ => {}
     }
 }
+
+/// Open the session tree selector overlay.
+pub fn open_tree_selector(app: &mut App, tui: &mut TUI) {
+    use crate::agent::ui::components::tree_selector::TreeSelector;
+
+    let Some(ref session) = app.session else {
+        return;
+    };
+    let entries = session.session().get_entries().to_vec();
+    let current_leaf = session.session().get_leaf_id();
+    let term_height = tui.get_dimensions().1;
+    let max_visible = (term_height / 2).clamp(10, 30);
+
+    let signal_select = app.overlay_result_signal.clone();
+    let signal_cancel = app.overlay_result_signal.clone();
+
+    let mut selector = TreeSelector::new(&entries, current_leaf, max_visible);
+    selector.on_select = Some(Box::new(move |entry_id| {
+        *signal_select.borrow_mut() = Some(OverlayResult::TreeNavigateTo(entry_id));
+    }));
+    selector.on_cancel = Some(Box::new(move || {
+        *signal_cancel.borrow_mut() = Some(OverlayResult::TreeCancelled);
+    }));
+
+    tui.show_positioned_overlay(Box::new(selector), crate::tui::OverlayPosition::Bottom);
+}

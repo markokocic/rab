@@ -13,6 +13,7 @@ pub mod session_picker;
 pub mod settings_list;
 pub mod settings_selector;
 pub mod tool_messages;
+pub mod tree_selector;
 pub mod user_message;
 
 pub use assistant_message::AssistantMessageComponent;

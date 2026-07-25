@@ -162,8 +162,6 @@ impl ExtensionsSelector {
 
 impl Component for ExtensionsSelector {
     fn render(&mut self, width: usize) -> Vec<String> {
-        // Scope the theme guard so it's dropped before settings_list.render()
-        // (which also calls current_theme()). Otherwise the non-reentrant Mutex deadlocks.
         let mut lines: Vec<String> = Vec::new();
         let hint_text: String;
         {
@@ -177,7 +175,6 @@ impl Component for ExtensionsSelector {
                 theme.dim("Type to search · ↑↓ navigate · Enter/Space: toggle · Esc: close")
             );
         }
-        // theme lock is released here
 
         // Render the settings list contents (descriptions shown when selected)
         let list_lines = self.settings_list.render(width);

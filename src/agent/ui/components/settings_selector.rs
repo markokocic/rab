@@ -381,9 +381,6 @@ impl SettingsSelector {
 
 impl Component for SettingsSelector {
     fn render(&mut self, width: usize) -> Vec<String> {
-        // Scope theme guard so it's dropped before settings_list.render()
-        // which also calls current_theme(). Otherwise the non-reentrant mutex
-        // deadlocks.
         let mut lines: Vec<String> = Vec::new();
         {
             let theme = current_theme();
