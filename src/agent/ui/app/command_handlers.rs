@@ -328,11 +328,6 @@ pub fn handle_command_result(app: &mut App, result: CommandResult) {
                 ),
             );
 
-            app.status_text = Some(format!(
-                "Session name set: {}",
-                stored_name.as_deref().unwrap_or(&name)
-            ));
-
             // Refresh footer (refresh_from_session picks up the new name)
             if let Some(ref s) = app.session {
                 app.footer.borrow_mut().refresh_from_session(s.session());

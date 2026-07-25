@@ -1030,7 +1030,8 @@ mod tests {
                     assert!(
                         j + 1 < bytes.len() && bytes[j + 1] == b'[',
                         "Stray ESC without '[' at byte {} in line: {:?}",
-                        j, line
+                        j,
+                        line
                     );
                     // Find the terminating byte (0x40-0x7e)
                     let mut k = j + 2;
@@ -1040,7 +1041,8 @@ mod tests {
                     assert!(
                         k < bytes.len(),
                         "Unterminated ANSI code at byte {} in line: {:?}",
-                        j, line
+                        j,
+                        line
                     );
                     j = k + 1;
                 } else {
@@ -1055,7 +1057,9 @@ mod tests {
             assert!(
                 visible <= width,
                 "Line visible width {} exceeds {}: {:?}",
-                visible, width, line
+                visible,
+                width,
+                line
             );
         }
     }
