@@ -8,7 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use yoagent::types::{AgentTool, ToolContext, ToolError, ToolResult};
 
-use crate::extensions::tree_sitter::adapter::{Callee, Symbol};
+use crate::extensions::tree_sitter::adapter::{ByteRange, Callee, Symbol};
 use crate::extensions::tree_sitter::adapters::adapter_for_path;
 use crate::extensions::tree_sitter::files::{find_project_files, read_file_safe};
 use crate::extensions::tree_sitter::grammar::GrammarManager;
@@ -337,12 +337,26 @@ impl AgentTool for FindCallersTool {
             let Ok(Some((path_str, syms))) = extract_file(file, &self.manager).await else {
                 continue;
             };
+
+            // Get ALL callees in this file with a single parse (not one per symbol).
+            let all_callees = match all_callees_in_file(file, &self.manager).await {
+                Ok(Some(c)) => c,
+                _ => continue,
+            };
+
+            // Quick skip: does any callee in the file match the target name?
+            if !all_callees.iter().any(|c| c.name == name) {
+                continue;
+            }
+
+            // Find which symbols contain a call to the target.
             for sym in &syms {
                 if sym.name == name {
                     continue;
                 }
-                if let Ok(Some(callees)) = callees_for_symbol(file, sym, &self.manager).await
-                    && callees.iter().any(|c| c.name == name)
+                if all_callees
+                    .iter()
+                    .any(|c| c.line >= sym.range.start_line && c.line <= sym.range.end_line)
                 {
                     callers.push((path_str.clone(), sym.clone()));
                 }
@@ -453,6 +467,44 @@ impl AgentTool for FindCalleesTool {
             details: serde_json::json!({"count": callees.len(), "label": "callees", "name": name}),
         })
     }
+}
+
+/// Get ALL function calls in a file with a single parse.
+/// Uses a full-file range so no calls are filtered out.
+async fn all_callees_in_file(
+    path: &Path,
+    manager: &GrammarManager,
+) -> Result<Option<Vec<Callee>>, String> {
+    let entry =
+        adapter_for_path(path).ok_or_else(|| format!("no adapter for {}", path.display()))?;
+    let source =
+        read_file_safe(path).ok_or_else(|| format!("could not read {}", path.display()))?;
+    let ext = format!(
+        ".{}",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("")
+    );
+
+    manager
+        .ensure(&ext)
+        .await
+        .map_err(|e| format!("ensure grammar {ext}: {e}"))?;
+
+    let source_len = source.len();
+    let line_count = source.lines().count();
+    let full_range = ByteRange {
+        start_byte: 0,
+        end_byte: source_len,
+        start_line: 1,
+        end_line: line_count,
+    };
+
+    let result = manager
+        .with_parser(&ext, |parser| {
+            Ok((entry.find_callees)(&source, parser, &full_range))
+        })
+        .map_err(|e| format!("with_parser {ext}: {e}"))?;
+
+    Ok(result)
 }
 
 // ── Shared helpers ──────────────────────────────────────────────────────
