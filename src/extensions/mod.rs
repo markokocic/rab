@@ -1,7 +1,6 @@
 pub mod file_search;
 pub mod mcp;
 
-/// Tree-sitter extension with WASM grammar support.
-/// Disabled on Android (Termux) where cranelift-codegen hits a rustc parser bug.
-#[cfg(not(target_os = "android"))]
+/// Tree-sitter extension with native crate grammar support.
+#[cfg(feature = "tree-sitter")]
 pub mod tree_sitter;

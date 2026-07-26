@@ -1,10 +1,10 @@
 //! Tree-sitter extension: pre-write/pre-edit syntax validation + semantic code analysis.
 //!
-//! Downloads WASM grammars from jsDelivr CDN on first use, caches to disk.
+//! Uses native Rust crate grammars (no WASM, no wasmtime).
+//! All 20 supported languages are statically linked at compile time.
 //! All operations are synchronous — the write/edit hooks validate content with
 //! tree-sitter before it hits disk, and semantic tools use tree-sitter AST queries.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::extension::{
@@ -29,14 +29,8 @@ pub struct TreeSitterExtension {
 
 impl TreeSitterExtension {
     pub fn new() -> Self {
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("."));
-        let cache_dir = home.join(".cache").join("rab").join("tree-sitter");
-        let manager = GrammarManager::new(cache_dir);
         Self {
-            manager: Arc::new(manager),
+            manager: Arc::new(GrammarManager::new()),
         }
     }
 }
@@ -144,15 +138,11 @@ impl Extension for TreeSitterExtension {
                 });
             }
 
-            // 2. Try full tree-sitter validation (sync, loads grammar from cache)
+            // 2. Try full tree-sitter validation (grammars are statically linked, always available).
             let ext = match path_buf.extension().and_then(|e| e.to_str()) {
                 Some(e) => format!(".{e}"),
                 None => return None,
             };
-
-            // Skip validation if grammar isn't cached yet.
-            // The download happens asynchronously when tools are invoked.
-            manager.check_cached(&ext).ok()??;
 
             let tree = match manager.parse(&ext, content) {
                 Ok(Some(t)) => t,
