@@ -8,7 +8,6 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use crate::agent::AgentSession;
 use crate::agent::footer_data_provider::FooterDataProvider;
@@ -1340,12 +1339,24 @@ pub async fn run(config: AppConfig, session: AgentSession) -> anyhow::Result<()>
             dirty = false;
         }
 
-        tokio::time::sleep(if dirty || app.is_streaming || app.working.active {
-            Duration::from_millis(16)
+        // Use ppoll with all signals blocked to sleep — std::thread::sleep
+        // (nanosleep) keeps getting interrupted by signals on this kernel.
+        let ms = if dirty || app.is_streaming || app.working.active {
+            16
         } else {
-            Duration::from_millis(50)
-        })
-        .await;
+            50
+        };
+        let ts = libc::timespec {
+            tv_sec: (ms / 1000) as _,
+            tv_nsec: ((ms % 1000) * 1_000_000) as _,
+        };
+        let mut sigset = unsafe { std::mem::zeroed() };
+        unsafe { libc::sigfillset(&mut sigset) };
+        // ppoll with NULL fds, 0 nfds, timeout, and sigmask blocks all signals
+        // during the sleep, preventing EINTR interruptions.
+        unsafe {
+            libc::ppoll(std::ptr::null_mut(), 0, &ts, &sigset);
+        }
 
         app.status_text = None;
 

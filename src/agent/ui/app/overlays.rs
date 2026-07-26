@@ -875,7 +875,10 @@ pub fn apply_settings_change(app: &mut App, id: &str, new_value: &str) {
 pub fn open_tree_selector(app: &mut App, tui: &mut TUI) {
     use crate::agent::ui::components::tree_selector::TreeSelector;
 
+    app.status_text = Some("Building tree...".into());
+
     let Some(ref session) = app.session else {
+        app.status_text = Some("No session".into());
         return;
     };
     let entries = session.session().get_entries().to_vec();
