@@ -1,17 +1,16 @@
-//! Script plugin system — Rhai (always) and Steel (opt-in via `steel` feature).
+//! Script plugin loader — Rhai (always) and Steel (opt-in via `steel` feature).
 //!
-//! Each plugin exports `fn on_load()` (Rhai) or `(define (on-load) ...)` (Steel)
-//! which constructs and returns a real Rust `Extension`. Rust downcasts it.
+//! Discovers scripts in `agent_dir/extensions/` and `cwd/.rab/extensions/`,
+//! calls each plugin's `on_load()` and returns the individual `Extension` objects.
 
 pub(crate) mod rhai;
 
 #[cfg(feature = "steel")]
 pub(crate) mod steel;
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use crate::extension::{Extension, ExtensionDefault};
+use crate::extension::Extension;
 
 // ═══════════════════════════════════════════════════════════════
 // Plugin discovery — pi-compatible
@@ -112,79 +111,45 @@ fn discover_all(agent_dir: &Path, cwd: &Path) -> Vec<PluginSource> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// ScriptExtension
+// Script loader — loads extensions from script plugins
 // ═══════════════════════════════════════════════════════════════
 
-/// Collects Extensions from all script plugins (Rhai and/or Steel).
+/// Load extensions from all script plugins (Rhai and/or Steel).
 ///
 /// Each plugin's `on_load()` returns a `Box<dyn Extension>`.
-/// `ScriptExtension` delegates to all of them.
-pub struct ScriptExtension {
-    extensions: Vec<Box<dyn Extension>>,
-}
+/// Returns all successfully loaded extensions.
+pub fn load_script_extensions(agent_dir: &Path, cwd: &Path) -> Vec<Box<dyn Extension>> {
+    let sources = discover_all(agent_dir, cwd);
+    let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
 
-impl ScriptExtension {
-    pub fn new(agent_dir: &Path, cwd: &Path) -> Self {
-        let sources = discover_all(agent_dir, cwd);
-        let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
-
-        for src in sources {
-            match src.kind {
-                EngineKind::Rhai => {
-                    // Multi-file namespaces: load all files, call on_load on the first/index file
-                    let first = match src.files.first() {
-                        Some(f) => f.clone(),
-                        None => continue,
-                    };
-                    match rhai::load_plugin(&first) {
-                        Ok(ext) => extensions.push(ext),
-                        Err(e) => eprintln!("Plugin error: {e}"),
-                    }
+    for src in sources {
+        match src.kind {
+            EngineKind::Rhai => {
+                // Multi-file namespaces: load all files, call on_load on the first/index file
+                let first = match src.files.first() {
+                    Some(f) => f.clone(),
+                    None => continue,
+                };
+                match rhai::load_plugin(&first) {
+                    Ok(ext) => extensions.push(ext),
+                    Err(e) => eprintln!("Plugin error: {e}"),
                 }
-                #[cfg(feature = "steel")]
-                EngineKind::Steel => {
-                    let first = match src.files.first() {
-                        Some(f) => f.clone(),
-                        None => continue,
-                    };
-                    match steel::load_plugin(&first) {
-                        Ok(ext) => extensions.push(ext),
-                        Err(e) => eprintln!("Steel plugin error: {e}"),
-                    }
+            }
+            #[cfg(feature = "steel")]
+            EngineKind::Steel => {
+                let first = match src.files.first() {
+                    Some(f) => f.clone(),
+                    None => continue,
+                };
+                match steel::load_plugin(&first) {
+                    Ok(ext) => extensions.push(ext),
+                    Err(e) => eprintln!("Steel plugin error: {e}"),
                 }
             }
         }
-
-        Self { extensions }
-    }
-}
-
-impl Extension for ScriptExtension {
-    fn name(&self) -> Cow<'static, str> {
-        "extensions".into()
     }
 
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn default_state(&self) -> ExtensionDefault {
-        ExtensionDefault::Enabled
-    }
-
-    fn tools(&self) -> Vec<crate::extension::ToolDefinition> {
-        self.extensions.iter().flat_map(|e| e.tools()).collect()
-    }
-
-    fn commands(&self) -> Vec<crate::extension::SlashCommand> {
-        self.extensions.iter().flat_map(|e| e.commands()).collect()
-    }
-
-    fn on_reload(&self) {
-        for ext in &self.extensions {
-            ext.on_reload();
-        }
-    }
+    extensions
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -293,12 +258,11 @@ mod tests {
     }
 
     #[test]
-    fn test_script_extension_empty() {
+    fn test_load_script_empty() {
         let d = td("empty");
         fs::create_dir_all(d.join(".rab").join("extensions")).unwrap();
-        let ext = ScriptExtension::new(&d, &d);
-        assert!(ext.tools().is_empty());
-        assert!(ext.commands().is_empty());
+        let exts = load_script_extensions(&d, &d);
+        assert!(exts.is_empty());
         fs::remove_dir_all(&d).ok();
     }
 }

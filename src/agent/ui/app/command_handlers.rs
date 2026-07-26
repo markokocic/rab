@@ -196,6 +196,25 @@ pub fn handle_command_result(app: &mut App, result: CommandResult) {
             crate::tui::keybindings::init_keybindings(kb);
             reload_parts.push("keybindings");
 
+            // 3.5 Reload all extensions from disk
+            {
+                let models = app.available_models.clone();
+                let provider_models: Vec<(String, String)> = app
+                    .registry
+                    .list_model_provider_tuples()
+                    .into_iter()
+                    .map(|(p, m, _)| (p, m))
+                    .collect();
+                app.extensions = crate::cli::run::rebuild_extensions(
+                    &app.cwd,
+                    &app.agent_dir,
+                    &app.settings,
+                    &models,
+                    &provider_models,
+                );
+                reload_parts.push("extensions");
+            }
+
             // 4. Skills are reloaded inside rebuild_ext_state below
             // 5. Reload prompt templates from disk (pi-compatible)
             app.prompt_templates =

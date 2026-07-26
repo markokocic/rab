@@ -200,7 +200,7 @@ pub struct App {
     pub pending_settings_change: Rc<RefCell<Option<(String, String)>>>,
 
     /// Extensions.
-    pub extensions: Arc<Vec<Box<dyn Extension>>>,
+    pub extensions: Vec<Box<dyn Extension>>,
     /// Skills loaded for the session (/skill:name expansion).
     pub skills: Vec<yoagent::skills::Skill>,
     /// Skill directories to scan (for /reload support).
@@ -480,7 +480,7 @@ impl App {
             footer,
             footer_provider,
             working: WorkingIndicator::new(),
-            extensions: Arc::new(config.extensions),
+            extensions: config.extensions,
 
             skills: config.skills,
             skill_dirs: config.skill_dirs,
