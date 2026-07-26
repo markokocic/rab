@@ -523,12 +523,30 @@ impl App {
             result.footer.borrow_mut().refresh_from_session(s.session());
         }
 
+        // Populate editor history from session user messages so Up-arrow
+        // recalls previous prompts on session resume.
+        result.populate_editor_history_from_messages(&history_messages);
+
         result
     }
 
     /// Refresh git branch for footer display.
     pub fn refresh_git_branch(&self) {
         self.footer_provider.borrow_mut().refresh_git_branch();
+    }
+
+    /// Populate the editor history from session user messages.
+    /// Extracts user message texts (excluding system stop notifications)
+    /// and adds them in chronological order so Up-arrow recalls previous prompts.
+    fn populate_editor_history_from_messages(&mut self, messages: &[yoagent::types::AgentMessage]) {
+        for msg in messages {
+            if crate::agent::types::message_is_user(msg)
+                && !crate::agent::types::message_is_system_stop(msg)
+            {
+                let text = crate::agent::types::message_text(msg);
+                self.editor.borrow_mut().editor.add_to_history(&text);
+            }
+        }
     }
 
     /// Clear all transient session state when switching to a new session.
@@ -561,8 +579,10 @@ impl App {
                 );
             }
             if let Some(ref mut agent) = self.agent {
-                agent.replace_messages(context.messages);
+                agent.replace_messages(context.messages.clone());
             }
+            // Refresh editor history from the new branch's user messages.
+            self.populate_editor_history_from_messages(&context.messages);
         }
     }
 
@@ -617,6 +637,9 @@ impl App {
         self.footer
             .borrow_mut()
             .refresh_from_session(new_session.session());
+
+        // Populate editor history from the new session's user messages.
+        self.populate_editor_history_from_messages(&ctx.messages);
 
         self.session = Some(new_session);
         self.agent = None;
