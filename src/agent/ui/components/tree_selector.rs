@@ -509,14 +509,14 @@ impl TreeSelector {
 
         let mut chars: Vec<&str> = Vec::with_capacity(total_chars);
         for i in 0..total_chars {
-            if let Some((_, show)) = node.gutters.iter().find(|(l, _)| *l == i) {
-                // Gutter at this level
-                chars.push(if *show { "│" } else { " " });
-            } else if let Some(cpos) = connector_position
+            // Connector takes priority over gutter (it encodes both horizontal + vertical)
+            if let Some(cpos) = connector_position
                 && i == cpos
             {
-                // Connector at this level
                 chars.push(if node.is_last { "└" } else { "├" });
+            } else if let Some((_, show)) = node.gutters.iter().find(|(l, _)| *l == i) {
+                // Gutter at this level
+                chars.push(if *show { "│" } else { " " });
             } else {
                 chars.push(" ");
             }
@@ -554,7 +554,10 @@ fn flatten_tree(
     let mut active_path: HashSet<&str> = HashSet::new();
     if let Some(leaf) = current_leaf {
         let mut cursor = Some(leaf);
-        while let Some(id) = cursor {
+        let mut visited = HashSet::new();
+        while let Some(id) = cursor
+            && visited.insert(id)
+        {
             active_path.insert(id);
             cursor = entry_map.get(id).and_then(|e| e.parent_id.as_deref());
         }
@@ -566,7 +569,7 @@ fn flatten_tree(
     // Stack for DFS flattening
     //
     // Algorithm:
-    // - indent = tree depth (root = 0, always +1 per level)
+    // - indent = number of branching ancestors (only increments when parent has >1 child)
     // - show_connector when parent has >1 child
     // - gutters track ancestor connector positions for vertical lines
     struct StackItem<'a> {
@@ -652,8 +655,8 @@ fn flatten_tree(
             child_gutters.push((pos, !item.is_last));
         }
 
-        // Always increment indent by 1 for children
-        let child_indent = item.indent + 1;
+        // Only increment indent when branching (parent has multiple children)
+        let child_indent = item.indent + if has_multiple_kids { 1 } else { 0 };
 
         // Push children in reverse order so they're processed left-to-right
         for (i, kid) in kids.iter().enumerate().rev() {
