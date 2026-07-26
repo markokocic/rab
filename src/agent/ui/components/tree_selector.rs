@@ -766,19 +766,29 @@ fn entry_display_info(entry: &SessionEntry) -> (&'static str, bool, String) {
 }
 
 /// Extract text content from content blocks, truncated to max_len.
-/// Accumulates characters directly up to max_len to avoid building the full string.
+/// Replaces newlines with spaces so each entry renders as a single line.
 fn extract_text_content(content: &[Content], max_len: usize) -> String {
     let mut result = String::with_capacity(max_len.min(256));
     for block in content {
         if let Content::Text { text: t } = block {
             for ch in t.chars() {
+                if ch == '\n' || ch == '\r' {
+                    if result.len() >= max_len {
+                        result.push('…');
+                        return result;
+                    }
+                    if !result.ends_with(' ') {
+                        result.push(' ');
+                    }
+                    continue;
+                }
                 if result.len() >= max_len {
                     result.push('…');
                     return result;
                 }
                 result.push(ch);
             }
-            if result.len() < max_len {
+            if result.len() < max_len && !result.ends_with(' ') {
                 result.push(' ');
             }
         }
@@ -794,11 +804,16 @@ fn extract_text_content(content: &[Content], max_len: usize) -> String {
 }
 
 /// Truncate a string to max_len chars, appending ellipsis if needed.
+/// Replaces newlines with spaces.
 fn truncate_str(s: &str, max_len: usize) -> String {
-    if s.len() <= max_len {
-        s.to_string()
+    let sanitized: String = s
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .collect();
+    if sanitized.len() <= max_len {
+        sanitized
     } else {
-        let mut result: String = s.chars().take(max_len).collect();
+        let mut result: String = sanitized.chars().take(max_len).collect();
         result.push('…');
         result
     }
