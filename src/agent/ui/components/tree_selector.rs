@@ -431,6 +431,13 @@ impl TreeSelector {
         // ── Build tree prefix (indent + gutters + connector) ──
         let prefix = theme.dim(&self.build_tree_prefix(node));
 
+        // ── Selection cursor ──
+        let sel = if is_selected {
+            theme.accent("▸ ")
+        } else {
+            "  ".to_string()
+        };
+
         // ── Active path marker ──
         let marker = if node.is_current_leaf {
             theme.accent("* ")
@@ -487,8 +494,8 @@ impl TreeSelector {
 
         // ── Assemble ──
         let raw = format!(
-            "{}{}{}{}{}",
-            prefix, marker, label_tag, role_tag, content_text
+            "{}{}{}{}{}{}",
+            prefix, sel, marker, label_tag, role_tag, content_text
         );
         let final_line = if is_selected { theme.bold(&raw) } else { raw };
 
