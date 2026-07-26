@@ -76,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
     let context = session.session().build_context();
     let builtin_ext =
         run::build_builtin_extension(&cwd, &available_models, &provider_models, &settings);
-    let mut extensions = run::build_extensions(&cwd).await;
+    let mut extensions = run::build_extensions(&cwd, &agent_dir).await;
     extensions.insert(0, Box::new(builtin_ext));
 
     // Load context files

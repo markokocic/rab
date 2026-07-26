@@ -26,9 +26,9 @@ path = "src/main.rs"
 tempfile = "3"
 
 [features]
-default = ["tree-sitter"]
-# Tree-sitter extension — native crate grammars, no WASM/wasmtime.
-# Supports all platforms including Android.
+default = ["tree-sitter", "steel"]
+# Steel scripting engine — requires a dedicated background thread (like dirge/Janet)
+steel = ["dep:steel-core"]
 tree-sitter = [
   "dep:tree-sitter",
   "dep:tree-sitter-rust",
@@ -67,6 +67,7 @@ crossterm = "0.29"
 libc = "0.2"
 unicode-normalization = "0.1"
 rustls = "0.23"
+rhai = { version = "1", features = ["sync", "serde"] }
 webpki-root-certs = "1"
 syntect = "5.3.0"
 rab-tui = { path = "tui" }
@@ -103,4 +104,5 @@ tree-sitter-swift = { version = "0.7", optional = true }
 tree-sitter-dart = { version = "0.2", optional = true }
 tree-sitter-kotlin-ng = { version = "1.1", optional = true }
 tree-sitter-clojure-orchard = { version = "0.2", optional = true }
+steel-core = { version = "0.8.2", optional = true }
 

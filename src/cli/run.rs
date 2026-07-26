@@ -167,7 +167,10 @@ pub fn build_builtin_extension(
     builtin_ext.with_bash_options(bash_options)
 }
 
-pub async fn build_extensions(cwd: &std::path::Path) -> Vec<Box<dyn Extension>> {
+pub async fn build_extensions(
+    cwd: &std::path::Path,
+    agent_dir: &std::path::Path,
+) -> Vec<Box<dyn Extension>> {
     let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
 
     let file_search_ext =
@@ -185,6 +188,10 @@ pub async fn build_extensions(cwd: &std::path::Path) -> Vec<Box<dyn Extension>> 
         let ts_ext = crate::extensions::tree_sitter::TreeSitterExtension::new();
         extensions.push(Box::new(ts_ext));
     }
+
+    // Rhai script plugins — discovers extensions/ dirs like pi
+    let script_ext = crate::extensions::script::ScriptExtension::new(agent_dir, cwd);
+    extensions.push(Box::new(script_ext));
 
     extensions
 }

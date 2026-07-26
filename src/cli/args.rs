@@ -197,13 +197,13 @@ pub fn format_context_path(path: &Path, cwd: &Path) -> String {
     if let Some(home) = directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf())
         && let Ok(rel) = path.strip_prefix(&home)
     {
-        return "~/".to_string() + &rel.to_string_lossy();
+        return format!("~/{}", rel.display());
     }
     // Try parent of cwd (for subdirectory cases)
     if let Some(parent) = cwd.parent()
         && let Ok(rel) = path.strip_prefix(parent)
     {
-        return "..".to_string() + std::path::MAIN_SEPARATOR_STR + &rel.to_string_lossy();
+        return format!("..{}{}", std::path::MAIN_SEPARATOR_STR, rel.display());
     }
     // Fallback: absolute path
     path.to_string_lossy().to_string()

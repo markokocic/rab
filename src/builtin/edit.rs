@@ -927,7 +927,7 @@ impl yoagent::types::AgentTool for EditTool {
 
                 // ── 9. Write back with original line endings and BOM ──
                 let final_content =
-                    bom.to_string() + &restore_line_endings(&new_content, original_ending);
+                    bom.to_string() + restore_line_endings(&new_content, original_ending).as_str();
                 ops.write_file(&abs_path, &final_content).await?;
 
                 if cancel.is_cancelled() {
