@@ -708,6 +708,16 @@ fn entry_display_info(entry: &SessionEntry) -> (&'static str, bool, String) {
                     ("assistant", false, "(aborted)".to_string())
                 } else if let Some(err) = error_message {
                     ("assistant", false, truncate_str(err, 100))
+                } else if let Some(tool_name) = content.iter().find_map(|c| match c {
+                    Content::ToolCall { name, .. } => Some(name.as_str()),
+                    _ => None,
+                }) {
+                    ("assistant", false, format!("[tool: {}]", tool_name))
+                } else if content
+                    .iter()
+                    .any(|c| matches!(c, Content::Thinking { .. }))
+                {
+                    ("assistant", false, "[thinking]".to_string())
                 } else {
                     ("assistant", false, "(no content)".to_string())
                 }
