@@ -235,6 +235,7 @@ pub fn truncate_to_width(text: &str, max_width: usize, ellipsis: &str, pad: bool
     let bytes = text.as_bytes();
 
     while i < bytes.len() {
+        // Skip ANSI codes at current position
         if bytes[i] == 0x1b
             && let Some(ansi) = extract_ansi_code_at(text, i)
         {
@@ -243,11 +244,15 @@ pub fn truncate_to_width(text: &str, max_width: usize, ellipsis: &str, pad: bool
             continue;
         }
 
-        // Get the grapheme at this position
-        let rest = &text[i..];
-        let mut _grapheme_end = i;
-        for g in rest.graphemes(true) {
-            _grapheme_end += g.len();
+        // Find end of contiguous non-ANSI run
+        let text_start = i;
+        while i < bytes.len() && bytes[i] != 0x1b {
+            i += 1;
+        }
+        let segment = &text[text_start..i];
+
+        // Process graphemes in this non-ANSI segment
+        for g in segment.graphemes(true) {
             let g_width = grapheme_width(g);
 
             if kept_width + g_width <= target_width {
@@ -258,11 +263,18 @@ pub fn truncate_to_width(text: &str, max_width: usize, ellipsis: &str, pad: bool
                 kept.push_str(g);
                 kept_width += g_width;
             } else {
-                // Overflow - stop
+                // Overflow - we're done collecting
+                // If there's pending ANSI and we're ending mid-segment,
+                // flush it so we don't leave unterminated codes
+                if !pending_ansi.is_empty() {
+                    kept.push_str(&pending_ansi);
+                    pending_ansi.clear();
+                }
+                // Jump to end to exit outer loop
+                i = bytes.len();
                 break;
             }
         }
-        break;
     }
 
     let mut result = String::new();
