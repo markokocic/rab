@@ -535,10 +535,6 @@ impl AgentSession {
                 crate::provider::openai_compat::RabOpenAiCompatProvider::new(rab_compat),
                 mc.clone(),
             ),
-            ApiProtocol::AnthropicMessages => yoagent::agent::Agent::from_provider(
-                crate::provider::anthropic::RabAnthropicProvider,
-                mc.clone(),
-            ),
             _ => yoagent::agent::Agent::from_config(mc.clone()),
         };
 

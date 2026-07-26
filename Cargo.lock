@@ -726,9 +726,9 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "either"
-version = "1.16.0"
+version = "1.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e"
+checksum = "9e5e8f6c15a24b9a3ee5efec809ccd006d3b30e8b3bb63c39af737c7f87daa1d"
 
 [[package]]
 name = "embedded-io"
@@ -3548,9 +3548,9 @@ dependencies = [
 
 [[package]]
 name = "yoagent"
-version = "0.13.1"
+version = "0.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21a17c0358e72ceff7fad5a36d05d715d65d7eb1502cd3f893cff1b8dab96bf7"
+checksum = "13a55c04b28f3b1c5e3a78d14a63c37555dc91b5caf59f0bf31da35821ae9ed3"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

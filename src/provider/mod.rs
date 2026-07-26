@@ -1,4 +1,3 @@
-pub mod anthropic;
 pub mod auth;
 pub mod compat;
 pub mod generate_models;

@@ -178,10 +178,6 @@ pub fn build_fresh_agent(
             crate::provider::openai_compat::RabOpenAiCompatProvider::new(rab_compat),
             mc.clone(),
         ),
-        ApiProtocol::AnthropicMessages => yoagent::agent::Agent::from_provider(
-            crate::provider::anthropic::RabAnthropicProvider,
-            mc.clone(),
-        ),
         ApiProtocol::OpenAiResponses => yoagent::agent::Agent::from_config(mc.clone()),
         ApiProtocol::GoogleGenerativeAi => yoagent::agent::Agent::from_config(mc.clone()),
         _ => yoagent::agent::Agent::from_config(mc.clone()),
