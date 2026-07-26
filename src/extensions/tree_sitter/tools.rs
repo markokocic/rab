@@ -354,10 +354,9 @@ impl AgentTool for FindCallersTool {
                 if sym.name == name {
                     continue;
                 }
-                if all_callees
-                    .iter()
-                    .any(|c| c.line >= sym.range.start_line && c.line <= sym.range.end_line)
-                {
+                if all_callees.iter().any(|c| {
+                    c.name == name && c.line >= sym.range.start_line && c.line <= sym.range.end_line
+                }) {
                     callers.push((path_str.clone(), sym.clone()));
                 }
             }
