@@ -5,6 +5,20 @@
 //! Engine is !Send — the engine lives on that thread for the entire
 //! extension lifetime, so all state (definitions, macros, mutated
 //! top-level variables) is preserved for handler dispatch.
+//!
+//! All extension features use constructor objects (vectors) rather than
+//! raw string arguments, matching Rhai's object-based API:
+//!
+//! ```scheme
+//! (define (on-load)
+//!   (let ((ext (Extension "test-ext")))
+//!     (add-tool ext (Tool "greet" "Greets" "{}" "greet-fn"))
+//!     (add-command ext (Command "hello" "Says hi" "cmd-hello"))
+//!     ext))
+//!
+//! (define (greet-fn args) ...)
+//! (define (cmd-hello args) ...)
+//! ```
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -19,7 +33,7 @@ use crate::extension::{
 use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ═══════════════════════════════════════════════════════════════
-// SteelPluginExtension — a real Extension, created by the script
+// SteelPluginExtension
 // ═══════════════════════════════════════════════════════════════
 
 #[derive(Clone)]
@@ -175,11 +189,9 @@ impl AgentTool for SteelTool {
         params: serde_json::Value,
         _ctx: ToolContext,
     ) -> Result<ToolResult, ToolError> {
-        // Serialize params as JSON string to pass to the Steel handler
         let args_str = serde_json::to_string(&params)
             .map_err(|e| ToolError::Failed(format!("param serialization: {e}")))?;
 
-        // Send handler call to the Steel worker thread
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Cmd::CallHandler {
@@ -237,24 +249,9 @@ impl CommandHandler for SteelCmdHandler {
 /// Compile and run a Steel plugin file, call (on-load), return the Extension.
 ///
 /// Spawns a dedicated worker thread that owns the Steel Engine for its
-/// entire lifetime (Steel's Engine is !Send, so it cannot cross thread
-/// boundaries). The same engine that evaluates the source and calls
-/// `(on-load)` also processes all subsequent handler dispatch, so all
-/// top-level state (definitions, macros, module imports) is preserved.
-///
-/// The Steel script must define `(on-load)` which returns the extension
-/// name (as returned by `(Extension "name")`):
-///
-/// ```scheme
-/// (define (on-load)
-///   (let ((ext (Extension "test-ext")))
-///     (add-tool ext "greet" "Greets" "{}" "greet-fn")
-///     (add-command ext "hello" "Says hi" "cmd-hello")
-///     ext))
-///
-/// (define (greet-fn args) ...)
-/// (define (cmd-hello args) ...)
-/// ```
+/// entire lifetime (Steel's Engine is !Send). `Tool` and `Command`
+/// constructor functions are injected into the Scheme environment so
+/// scripts use proper objects — not raw string arguments.
 pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
     use steel::rvals::SteelVal;
     use steel::steel_vm::engine::Engine;
@@ -263,9 +260,6 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
     let source = std::fs::read_to_string(path)
         .map_err(|e| format!("read '{}' failed: {e}", path.display()))?;
 
-    // Channels for communicating with the worker thread.
-    //   result_tx/rx: one-shot for the extension data after (on-load)
-    //   cmd_tx/rx: ongoing channel for handler dispatch commands
     let (result_tx, result_rx) = oneshot::channel::<Result<SteelPluginExtension, String>>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
 
@@ -274,11 +268,19 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
     thread::spawn(move || {
         let mut engine = Engine::new();
 
-        // ── Register Rust-side API functions for the Steel script ──
-
         // Shared map: extension name → SteelPluginExtension data
         let ext_map: Arc<std::sync::Mutex<HashMap<String, SteelPluginExtension>>> =
             Arc::new(std::sync::Mutex::new(HashMap::new()));
+
+        // ── Constructor helpers (Scheme-level) ──
+        // Inject Tool and Command constructors into the wrapped source
+        // so scripts use objects rather than raw string arguments:
+        //   (Tool name desc schema handler)  → vector
+        //   (Command name desc handler)      → vector
+        let tool_def = "(define (Tool name desc schema handler) (list name desc schema handler))";
+        let cmd_def = "(define (Command name desc handler) (list name desc handler))";
+
+        // ── Extension API ──
 
         // (Extension "name") → returns name as a handle
         engine.register_fn("Extension", {
@@ -291,29 +293,44 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
             }
         });
 
-        // (add-tool handle name desc schema-json handler-fn-name)
+        // (add-tool ext-handle tool-list)
+        // Destructures the list: (name desc schema handler)
         engine.register_fn("add-tool", {
             let map = ext_map.clone();
-            move |ext_name: String, name: String, desc: String, schema: String, handler: String| {
-                if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
+            move |ext_name: String, tool: SteelVal| {
+                if let SteelVal::ListV(list) = &tool
+                    && list.len() >= 4
+                    && let Some(ext) = map.lock().unwrap().get_mut(&ext_name)
+                {
+                    let name = steel_val_string(&list[0]);
+                    let desc = steel_val_string(&list[1]);
+                    let schema = steel_val_string(&list[2]);
+                    let handler = steel_val_string(&list[3]);
                     ext.add_tool(&name, &desc, &schema, &handler);
                 }
             }
         });
 
-        // (add-command handle name desc fn-name)
+        // (add-command ext-handle cmd-list)
+        // Destructures the list: (name desc handler)
         engine.register_fn("add-command", {
             let map = ext_map.clone();
-            move |ext_name: String, name: String, desc: String, fn_name: String| {
-                if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
-                    ext.add_command(&name, &desc, &fn_name);
+            move |ext_name: String, cmd: SteelVal| {
+                if let SteelVal::ListV(list) = &cmd
+                    && list.len() >= 3
+                    && let Some(ext) = map.lock().unwrap().get_mut(&ext_name)
+                {
+                    let name = steel_val_string(&list[0]);
+                    let desc = steel_val_string(&list[1]);
+                    let handler = steel_val_string(&list[2]);
+                    ext.add_command(&name, &desc, &handler);
                 }
             }
         });
 
         // ── Evaluate the source and call (on-load) ──
 
-        let wrapped = format!("(begin {})", source_for_thread);
+        let wrapped = format!("(begin {tool_def} {cmd_def} {})", source_for_thread);
         if let Err(e) = engine.run(wrapped) {
             let _ = result_tx.send(Err(format!("eval error: {e}")));
             return;
@@ -352,8 +369,6 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
             }
         };
 
-        // Send the extension data back to the caller.
-        // From here on, this engine stays alive processing handler commands.
         let _ = result_tx.send(Ok(ext));
 
         // ── Handler dispatch loop ──
@@ -371,16 +386,24 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
         }
     });
 
-    // Wait for the worker thread to finish loading the plugin
     let mut ext = result_rx
         .recv()
         .map_err(|_| "worker thread panicked".to_string())?
         .map_err(|e| format!("Plugin error in {}: {}", path.display(), e))?;
 
-    // Give the extension the sender for future handler dispatch
     ext.set_channel(cmd_tx);
 
     Ok(Box::new(ext))
+}
+
+/// Extract a plain string from a `SteelVal`, handling both `StringV`
+/// and other displayable values. Steel's `Display` impl wraps strings
+/// in quotes, so we match `StringV` directly.
+fn steel_val_string(val: &steel::rvals::SteelVal) -> String {
+    match val {
+        steel::rvals::SteelVal::StringV(s) => s.to_string(),
+        other => format!("{}", other),
+    }
 }
 
 /// Call a Steel handler function by name, passing args as a JSON string.
@@ -471,8 +494,8 @@ mod tests {
             r#"
                 (define (on-load)
                     (let ((ext (Extension "test-ext")))
-                        (add-tool ext "greet" "Greets" "{}" "greet-fn")
-                        (add-command ext "hello" "Says hi" "cmd-hello")
+                        (add-tool ext (Tool "greet" "Greets" "{}" "greet-fn"))
+                        (add-command ext (Command "hello" "Says hi" "cmd-hello"))
                         ext))
 
                 (define (greet-fn args)
@@ -506,13 +529,11 @@ mod tests {
         fs::write(
             &p,
             r#"
-                ;; Top-level state — available to handlers because the same
-                ;; engine that evaluates (on-load) processes handler calls.
                 (define base-url "https://api.example.com")
 
                 (define (on-load)
                     (let ((ext (Extension "state-ext")))
-                        (add-tool ext "get-url" "Get the base URL" "{}" "get-url-fn")
+                        (add-tool ext (Tool "get-url" "Get the base URL" "{}" "get-url-fn"))
                         ext))
 
                 (define (get-url-fn args)
