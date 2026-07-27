@@ -22,7 +22,7 @@ pub type AfterHook =
 
 /// A tool hook registration: pairs a tool name with optional before/after hooks.
 pub struct HookRegistration {
-    pub tool_name: &'static str,
+    pub tool_name: std::borrow::Cow<'static, str>,
     pub before: Option<BeforeHook>,
     pub after: Option<AfterHook>,
 }

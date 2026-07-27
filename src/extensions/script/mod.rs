@@ -239,12 +239,14 @@ mod tests {
             r#"
                 fn on_load() {
                     let ext = Extension("test-ext");
-                    ext.add_tool("greet", "Greets", #{}, "greet_fn");
-                    ext.add_command("hello", "Says hi", "cmd_hello");
+                    let tool = Tool("greet", "Greets", #{});
+                    tool.execute = |a| `Hi ${a.name}!`;
+                    ext.add_tool(tool);
+                    let cmd = Command("hello", "Says hi");
+                    cmd.execute = |a| `Hello ${a}`;
+                    ext.add_command(cmd);
                     ext
                 }
-                fn greet_fn(a) { return `Hi ${a.name}!`; }
-                fn cmd_hello(a) { return `Hello ${a}`; }
             "#,
         )
         .unwrap();

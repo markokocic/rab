@@ -17,7 +17,7 @@ struct ToolHookSet {
 }
 
 /// Global registry mapping tool names → extension hooks.
-static EXTENSION_HOOKS: RwLock<Option<HashMap<&'static str, ToolHookSet>>> = RwLock::new(None);
+static EXTENSION_HOOKS: RwLock<Option<HashMap<String, ToolHookSet>>> = RwLock::new(None);
 
 /// Clear all registered extension hooks.
 pub fn clear_tool_hooks() {
@@ -30,7 +30,8 @@ pub fn register_tool_hooks(registrations: &[HookRegistration]) {
     let mut map = EXTENSION_HOOKS.write().unwrap();
     let map = map.get_or_insert_with(HashMap::new);
     for reg in registrations {
-        let entry = map.entry(reg.tool_name).or_insert_with(|| ToolHookSet {
+        let name: &str = reg.tool_name.as_ref();
+        let entry = map.entry(name.to_string()).or_insert_with(|| ToolHookSet {
             before: vec![],
             after: vec![],
         });
@@ -168,7 +169,7 @@ mod tests {
         // Register a blocking before-hook
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "test-tool",
+            tool_name: std::borrow::Cow::Borrowed("test-tool"),
             before: Some(blocking_before()),
             after: None,
         }]);
@@ -179,7 +180,7 @@ mod tests {
         // Non-blocking before-hook passes through
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "test-tool",
+            tool_name: std::borrow::Cow::Borrowed("test-tool"),
             before: Some(nonblocking_before()),
             after: None,
         }]);
@@ -188,7 +189,7 @@ mod tests {
         // After-hook overrides content
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "test-tool",
+            tool_name: std::borrow::Cow::Borrowed("test-tool"),
             before: None,
             after: Some(content_after()),
         }]);
@@ -207,7 +208,7 @@ mod tests {
         // Hooks are isolated by tool name
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "tool-a",
+            tool_name: std::borrow::Cow::Borrowed("tool-a"),
             before: Some(blocking_before()),
             after: None,
         }]);
@@ -217,7 +218,7 @@ mod tests {
         // Clear removes all hooks
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "test-tool",
+            tool_name: std::borrow::Cow::Borrowed("test-tool"),
             before: Some(blocking_before()),
             after: None,
         }]);
@@ -229,12 +230,12 @@ mod tests {
         clear_tool_hooks();
         register_tool_hooks(&[
             HookRegistration {
-                tool_name: "test-tool",
+                tool_name: std::borrow::Cow::Borrowed("test-tool"),
                 before: Some(nonblocking_before()),
                 after: None,
             },
             HookRegistration {
-                tool_name: "test-tool",
+                tool_name: std::borrow::Cow::Borrowed("test-tool"),
                 before: Some(blocking_before()),
                 after: None,
             },
@@ -246,7 +247,7 @@ mod tests {
         // After-hook on error flag
         clear_tool_hooks();
         register_tool_hooks(&[HookRegistration {
-            tool_name: "test-tool",
+            tool_name: std::borrow::Cow::Borrowed("test-tool"),
             before: None,
             after: Some(err_flag_after()),
         }]);

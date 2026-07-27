@@ -175,12 +175,12 @@ impl Extension for TreeSitterExtension {
 
         vec![
             HookRegistration {
-                tool_name: "write",
+                tool_name: std::borrow::Cow::Borrowed("write"),
                 before: Some(write_hook),
                 after: None,
             },
             HookRegistration {
-                tool_name: "edit",
+                tool_name: std::borrow::Cow::Borrowed("edit"),
                 before: Some(edit_hook),
                 after: None,
             },
