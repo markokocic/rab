@@ -1,10 +1,11 @@
 //! Steel script engine.
 //!
 //! Scripts export `(define (on-load) ...)` which constructs and returns
-//! a SteelPluginExtension — a real Rust `Extension`. Uses a dedicated
-//! worker thread since Steel's Engine is !Send.
+//! an extension handle. Uses a dedicated worker thread since Steel's
+//! Engine is !Send.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -232,6 +233,20 @@ impl CommandHandler for SteelCmdHandler {
 // ═══════════════════════════════════════════════════════════════
 
 /// Compile and run a Steel plugin file, call (on-load), return the Extension.
+///
+/// The Steel script must define `(on-load)` which returns the extension name
+/// (as returned by `(Extension "name")`):
+///
+/// ```scheme
+/// (define (on-load)
+///   (let ((ext (Extension "test-ext")))
+///     (add-tool ext "greet" "Greets" "{}" "greet-fn")
+///     (add-command ext "hello" "Says hi" "cmd-hello")
+///     ext))
+///
+/// (define (greet-fn args) ...)
+/// (define (cmd-hello args) ...)
+/// ```
 pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
     use steel::steel_vm::engine::Engine;
     use steel::steel_vm::register_fn::RegisterFn;
@@ -240,30 +255,40 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
 
     let mut engine = Engine::new();
 
-    // Register API so the script can call Extension, add-tool, etc.
-    // Use Arc<Mutex<>> since register_fn requires 'static closures.
-    let holder = Arc::new(std::sync::Mutex::new(SteelPluginExtension::new(
-        String::new(),
-    )));
+    // Shared map: extension name → SteelPluginExtension data.
+    // `Extension` inserts a new entry and returns the name as a handle;
+    // `add-tool` / `add-command` look up the extension by handle.
+    let ext_map: Arc<std::sync::Mutex<HashMap<String, SteelPluginExtension>>> =
+        Arc::new(std::sync::Mutex::new(HashMap::new()));
 
+    // Register (Extension "name") → returns name as a handle
     engine.register_fn("Extension", {
-        let h = holder.clone();
+        let map = ext_map.clone();
         move |name: String| {
-            h.lock().unwrap().name = name;
+            map.lock()
+                .unwrap()
+                .insert(name.clone(), SteelPluginExtension::new(name.clone()));
+            name
         }
     });
 
+    // Register (add-tool ext-handle name desc schema-json handler-fn)
     engine.register_fn("add-tool", {
-        let h = holder.clone();
-        move |name: String, desc: String, schema: String, handler: String| {
-            h.lock().unwrap().add_tool(&name, &desc, &schema, &handler);
+        let map = ext_map.clone();
+        move |ext_name: String, name: String, desc: String, schema: String, handler: String| {
+            if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
+                ext.add_tool(&name, &desc, &schema, &handler);
+            }
         }
     });
 
+    // Register (add-command ext-handle name desc fn-name)
     engine.register_fn("add-command", {
-        let h = holder.clone();
-        move |name: String, desc: String, fn_name: String| {
-            h.lock().unwrap().add_command(&name, &desc, &fn_name);
+        let map = ext_map.clone();
+        move |ext_name: String, name: String, desc: String, fn_name: String| {
+            if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
+                ext.add_command(&name, &desc, &fn_name);
+            }
         }
     });
 
@@ -273,16 +298,36 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
         .run(wrapped)
         .map_err(|e| format!("eval error in {}: {}", path.display(), e))?;
 
-    // Call (on-load) — this calls Extension, add-tool, add-command which
-    // populate the holder.
+    // Call (on-load) — should return the extension name (handle)
     engine
-        .run("(on-load)")
+        .run("(define ___rab_ext_result (on-load))")
         .map_err(|e| format!("(on-load) error in {}: {}", path.display(), e))?;
 
-    // Consume the holder to get the extension data
-    let mut ext = Arc::into_inner(holder).unwrap().into_inner().unwrap();
+    // Extract the extension name
+    let ext_val: steel::rvals::SteelVal = engine
+        .extract_value("___rab_ext_result")
+        .map_err(|e| format!("(on-load) must return a value in {}: {}", path.display(), e))?;
 
-    // Spawn the worker thread with the engine + script source
+    let ext_name = match &ext_val {
+        steel::rvals::SteelVal::StringV(s) => s.to_string(),
+        other => {
+            return Err(format!(
+                "(on-load) must return a string (extension name) in {}, got: {}",
+                path.display(),
+                other
+            ));
+        }
+    };
+
+    // Remove the extension from the map
+    let mut ext = ext_map
+        .lock()
+        .unwrap()
+        .remove(&ext_name)
+        .ok_or_else(|| format!("Extension '{}' not found after (on-load)", ext_name))?;
+
+    // Spawn the worker thread with the engine + script source.
+    // Steel's Engine is !Send, so all handler dispatch goes through this thread.
     let source_clone = source.clone();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
 
@@ -377,5 +422,52 @@ mod oneshot {
             }
             Ok(lock.take().unwrap())
         }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Tests
+// ═══════════════════════════════════════════════════════════════
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn test_load_plugin_minimal() {
+        let d = std::env::temp_dir().join("rab_steel_ext");
+        fs::create_dir_all(&d).ok();
+        let p = d.join("t.scm");
+        fs::write(
+            &p,
+            r#"
+                (define (on-load)
+                    (let ((ext (Extension "test-ext")))
+                        (add-tool ext "greet" "Greets" "{}" "greet-fn")
+                        (add-command ext "hello" "Says hi" "cmd-hello")
+                        ext))
+
+                (define (greet-fn args)
+                    (string-append "Hi " args "!"))
+
+                (define (cmd-hello args)
+                    (string-append "Hello " args))
+            "#,
+        )
+        .unwrap();
+
+        let ext = load_plugin(&p).unwrap();
+        assert_eq!(ext.name(), "test-ext");
+
+        let tools = ext.tools();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].name(), "greet");
+
+        let cmds = ext.commands();
+        assert_eq!(cmds.len(), 1);
+        assert_eq!(cmds[0].name, "hello");
+
+        fs::remove_dir_all(&d).ok();
     }
 }
