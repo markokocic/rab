@@ -61,11 +61,13 @@ impl SteelPluginExtension {
         }
     }
 
-    pub fn add_tool(&mut self, name: &str, desc: &str, _schema_json: &str, handler: &str) {
+    pub fn add_tool(&mut self, name: &str, desc: &str, schema_json: &str, handler: &str) {
+        let schema = serde_json::from_str(schema_json)
+            .unwrap_or_else(|_| serde_json::json!({"type": "object", "properties": {}}));
         self.tools_data.push(ToolEntry {
             name: name.to_string(),
             description: desc.to_string(),
-            schema_json: serde_json::json!({"type": "object", "properties": {}}),
+            schema_json: schema,
             handler_fn: handler.to_string(),
         });
     }
@@ -167,15 +169,19 @@ impl AgentTool for SteelTool {
 
     async fn execute(
         &self,
-        _params: serde_json::Value,
+        params: serde_json::Value,
         _ctx: ToolContext,
     ) -> Result<ToolResult, ToolError> {
+        // Serialize params as JSON string to pass to the Steel handler
+        let args_str = serde_json::to_string(&params)
+            .map_err(|e| ToolError::Failed(format!("param serialization: {e}")))?;
+
         // Send handler call to the Steel worker thread
         let (reply, rx) = oneshot::channel();
         self.tx
             .send(Cmd::CallHandler {
                 fn_name: self.handler_fn.clone(),
-                args: String::new(),
+                args: args_str,
                 reply,
             })
             .map_err(|_| ToolError::Failed("steel thread died".into()))?;
