@@ -598,24 +598,6 @@
         {
           "api": "anthropic-messages",
           "baseUrl": "https://api.fireworks.ai/inference",
-          "contextWindow": 202800,
-          "cost": {
-            "cacheRead": 0.26,
-            "cacheWrite": 0.0,
-            "input": 1.4,
-            "output": 4.4
-          },
-          "id": "accounts/fireworks/models/glm-5p1",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 131072,
-          "name": "GLM 5.1",
-          "reasoning": true
-        },
-        {
-          "api": "anthropic-messages",
-          "baseUrl": "https://api.fireworks.ai/inference",
           "contextWindow": 1048575,
           "cost": {
             "cacheRead": 0.14,
@@ -759,24 +741,6 @@
           ],
           "maxTokens": 65536,
           "name": "Qwen 3.7 Plus",
-          "reasoning": true
-        },
-        {
-          "api": "anthropic-messages",
-          "baseUrl": "https://api.fireworks.ai/inference",
-          "contextWindow": 202800,
-          "cost": {
-            "cacheRead": 0.52,
-            "cacheWrite": 0.0,
-            "input": 2.8,
-            "output": 8.8
-          },
-          "id": "accounts/fireworks/routers/glm-5p1-fast",
-          "input": [
-            "text"
-          ],
-          "maxTokens": 131072,
-          "name": "GLM 5.1 Fast",
           "reasoning": true
         },
         {
@@ -9582,14 +9546,14 @@
           "cost": {
             "cacheRead": 0.06,
             "cacheWrite": 0.0,
-            "input": 0.25,
-            "output": 0.8
+            "input": 0.22,
+            "output": 0.85
           },
           "id": "arcee-ai/trinity-large-thinking",
           "input": [
             "text"
           ],
-          "maxTokens": 80000,
+          "maxTokens": 262144,
           "name": "Trinity Large Thinking",
           "reasoning": true
         },
@@ -10094,16 +10058,16 @@
           },
           "contextWindow": 1048576,
           "cost": {
-            "cacheRead": 0.01876,
+            "cacheRead": 0.028,
             "cacheWrite": 0.0,
-            "input": 0.0938,
-            "output": 0.1876
+            "input": 0.14,
+            "output": 0.28
           },
           "id": "deepseek/deepseek-v4-flash",
           "input": [
             "text"
           ],
-          "maxTokens": 65536,
+          "maxTokens": 393216,
           "name": "DeepSeek V4 Flash",
           "reasoning": true,
           "thinkingLevelMap": {
@@ -12062,10 +12026,10 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.144,
+            "cacheRead": 0.1088,
             "cacheWrite": 0.0,
-            "input": 0.684,
-            "output": 3.42
+            "input": 0.646,
+            "output": 2.72
           },
           "id": "moonshotai/kimi-k2.6",
           "input": [
@@ -12095,7 +12059,7 @@
           "cost": {
             "cacheRead": 0.15,
             "cacheWrite": 0.0,
-            "input": 0.78,
+            "input": 0.73,
             "output": 3.5
           },
           "id": "moonshotai/kimi-k2.7-code",
@@ -13166,7 +13130,7 @@
           },
           "contextWindow": 400000,
           "cost": {
-            "cacheRead": 0.125,
+            "cacheRead": 0.13,
             "cacheWrite": 0.0,
             "input": 1.25,
             "output": 10.0
@@ -13228,7 +13192,7 @@
           },
           "contextWindow": 400000,
           "cost": {
-            "cacheRead": 0.025,
+            "cacheRead": 0.03,
             "cacheWrite": 0.0,
             "input": 0.25,
             "output": 2.0
@@ -13238,7 +13202,7 @@
             "text",
             "image"
           ],
-          "maxTokens": 100000,
+          "maxTokens": 128000,
           "name": "GPT-5.1 Codex mini",
           "reasoning": true
         },
@@ -13938,10 +13902,10 @@
           },
           "contextWindow": 131072,
           "cost": {
-            "cacheRead": 0.03,
+            "cacheRead": 0.0,
             "cacheWrite": 0.0,
             "input": 0.03,
-            "output": 0.13
+            "output": 0.14
           },
           "id": "openai/gpt-oss-20b",
           "input": [
@@ -14819,14 +14783,14 @@
           "cost": {
             "cacheRead": 0.0,
             "cacheWrite": 0.0,
-            "input": 0.13,
-            "output": 0.52
+            "input": 0.12,
+            "output": 0.5
           },
           "id": "qwen/qwen3-30b-a3b",
           "input": [
             "text"
           ],
-          "maxTokens": 8192,
+          "maxTokens": 16384,
           "name": "Qwen3 30B A3B",
           "reasoning": true
         },
@@ -14849,8 +14813,8 @@
           "cost": {
             "cacheRead": 0.0,
             "cacheWrite": 0.0,
-            "input": 0.1,
-            "output": 0.3
+            "input": 0.04815,
+            "output": 0.19305
           },
           "id": "qwen/qwen3-30b-a3b-instruct-2507",
           "input": [
@@ -15702,17 +15666,17 @@
           },
           "contextWindow": 262144,
           "cost": {
-            "cacheRead": 0.0,
+            "cacheRead": 0.15,
             "cacheWrite": 0.0,
-            "input": 0.289,
-            "output": 2.4
+            "input": 0.3,
+            "output": 2.0
           },
           "id": "qwen/qwen3.6-27b",
           "input": [
             "text",
             "image"
           ],
-          "maxTokens": 131072,
+          "maxTokens": 65536,
           "name": "Qwen3.6 27B",
           "reasoning": true
         },
@@ -16738,10 +16702,10 @@
           },
           "contextWindow": 1048576,
           "cost": {
-            "cacheRead": 0.14794,
+            "cacheRead": 0.12428,
             "cacheWrite": 0.0,
-            "input": 0.7966,
-            "output": 2.5036
+            "input": 0.6692,
+            "output": 2.1032
           },
           "id": "z-ai/glm-5.2",
           "input": [
