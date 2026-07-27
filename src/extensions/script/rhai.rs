@@ -487,6 +487,9 @@ impl CommandHandler for ScriptCmdHandler {
 // Plugin loading
 // ═══════════════════════════════════════════════════════════════
 
+/// Compile and run multiple Rhai plugin files in the same engine, call
+/// on_load() from the first (index) file, return the Extension.
+///
 /// Compile and run a Rhai plugin file, call on_load(), return the Extension.
 pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
     let source = std::fs::read_to_string(path).map_err(|e| format!("read failed: {e}"))?;

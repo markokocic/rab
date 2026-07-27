@@ -15,7 +15,7 @@ use crate::extension::Extension;
 
 struct PluginSource {
     _name: String,
-    files: Vec<PathBuf>,
+    path: PathBuf,
 }
 
 fn discover_in_dir(dir: &Path) -> Vec<PluginSource> {
@@ -35,31 +35,20 @@ fn discover_in_dir(dir: &Path) -> Vec<PluginSource> {
             {
                 sources.push(PluginSource {
                     _name: stem.to_string(),
-                    files: vec![path],
+                    path,
                 });
             }
             continue;
         }
         if path.is_dir() {
-            let ext = "rhai";
-            let index = path.join("index.rhai");
-            if !index.exists() {
+            let main = path.join("main.rhai");
+            if !main.exists() {
                 continue;
             }
-            let mut files: Vec<PathBuf> = Vec::new();
-            if let Ok(sub) = std::fs::read_dir(&path) {
-                for s in sub.flatten() {
-                    let sp = s.path();
-                    if sp.is_file() && sp.extension().is_some_and(|e| e == ext) {
-                        files.push(sp);
-                    }
-                }
-            }
-            files.sort();
             if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
                 sources.push(PluginSource {
                     _name: name.to_string(),
-                    files,
+                    path: main,
                 });
             }
         }
@@ -92,11 +81,7 @@ pub fn load_script_extensions(agent_dir: &Path, cwd: &Path) -> Vec<Box<dyn Exten
     let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
 
     for src in sources {
-        let first = match src.files.first() {
-            Some(f) => f.clone(),
-            None => continue,
-        };
-        match rhai::load_plugin(&first) {
+        match rhai::load_plugin(&src.path) {
             Ok(ext) => extensions.push(ext),
             Err(e) => eprintln!("Plugin error: {e}"),
         }
@@ -175,11 +160,10 @@ mod tests {
         let d = td("disc_sub");
         let sub = d.join("myns");
         fs::create_dir_all(&sub).unwrap();
-        fs::write(sub.join("index.rhai"), "//").unwrap();
-        fs::write(sub.join("b.rhai"), "//").unwrap();
+        fs::write(sub.join("main.rhai"), "//").unwrap();
         let s = discover_in_dir(&d);
         assert_eq!(s.len(), 1);
-        assert_eq!(s[0].files.len(), 2);
+        assert!(s[0].path.exists());
         fs::remove_dir_all(&d).ok();
     }
 
