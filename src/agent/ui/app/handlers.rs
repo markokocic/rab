@@ -83,34 +83,17 @@ pub fn compose_ui(app: &mut App, width: usize) {
 
     // ── Pending messages section (pi-style pendingMessagesContainer) ──
     let mut pending_lines = Vec::new();
-    let has_next_turn = !app.next_turn_queue.is_empty();
     let has_saved = !app.saved_queued_msgs.is_empty();
     let has_pending = if let Some(ref agent) = app.agent {
         agent.steering_queue_len() > 0
             || agent.follow_up_queue_len() > 0
             || app.pending_submit.is_some()
-            || has_next_turn
             || has_saved
     } else {
-        app.pending_submit.is_some() || has_next_turn || has_saved
+        app.pending_submit.is_some() || has_saved
     };
     if has_pending {
         pending_lines.push(String::new());
-
-        for msg in &app.next_turn_queue {
-            let text = crate::agent::types::message_text(msg);
-            let preview = if text.len() > width.saturating_sub(14) {
-                format!("{}…", &text[..width.saturating_sub(14)])
-            } else {
-                text
-            };
-            if !preview.is_empty() {
-                let line = app
-                    .theme
-                    .fg(color::Dim, &format!(" Next turn: {}", preview));
-                pending_lines.push(crate::agent::ui::render_utils::pad_to_width(&line, width));
-            }
-        }
 
         for msg in &app.saved_queued_msgs {
             let text = crate::agent::types::message_text(msg);

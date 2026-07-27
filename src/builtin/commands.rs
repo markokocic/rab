@@ -131,9 +131,11 @@ pub(crate) fn make_commands(
             handler: Box::new(ExtensionsCommand),
         },
         SlashCommand {
-            name: "nextTurn".to_string(),
-            description: "Queue a message for the next agent run (when idle)".to_string(),
-            handler: Box::new(NextTurnCommand),
+            name: "follow-up".to_string(),
+            description:
+                "Queue a follow-up message — delivered after agent responds, or submits when idle"
+                    .to_string(),
+            handler: Box::new(FollowUpCommand),
         },
     ]
 }
@@ -158,14 +160,14 @@ impl CommandHandler for StopCommand {
     }
 }
 
-// ── /nextTurn ────────────────────────────────────────────────────
+// ── /follow-up ───────────────────────────────────────────────────
 
-struct NextTurnCommand;
+struct FollowUpCommand;
 
-impl CommandHandler for NextTurnCommand {
+impl CommandHandler for FollowUpCommand {
     fn execute(&self, args: &str) -> anyhow::Result<CommandResult> {
         let text = args.trim().to_string();
-        Ok(CommandResult::NextTurn { text })
+        Ok(CommandResult::FollowUp { text })
     }
 }
 

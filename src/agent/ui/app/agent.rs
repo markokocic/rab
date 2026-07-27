@@ -241,11 +241,9 @@ pub async fn start_agent_loop(
 
     // Compose preloaded messages from all sources
     let mut all_preloaded: Vec<yoagent::types::AgentMessage> = Vec::new();
-    // 1. Next-turn queue (queued while idle via /nextTurn)
-    all_preloaded.append(&mut app.next_turn_queue);
-    // 2. Saved queued messages from a previous stop-requested
+    // Saved queued messages from a previous stop-requested
     all_preloaded.append(&mut app.saved_queued_msgs);
-    // 3. Explicit preloaded (from steer/follow-up drain at idle)
+    // Explicit preloaded (from steer/follow-up drain at idle)
     if let Some(msgs) = preloaded {
         all_preloaded.extend(msgs);
     }

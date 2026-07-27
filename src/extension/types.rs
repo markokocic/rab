@@ -268,7 +268,7 @@ pub enum CommandResult {
     },
     CompactSession(Option<String>),
     Stop,
-    NextTurn {
+    FollowUp {
         text: String,
     },
 }

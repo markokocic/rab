@@ -95,7 +95,7 @@ The project is a **Cargo workspace** with two crates:
 │  │write  │ │ app/  │ │22 slash│ │mcp/ (6 mods)    │ │~/.rab/ │ │API    │
 │  │edit   │ │components│commands│ │tree_sitter/     │ │settings│ │keys,  │
 │  │bash   │ │ theme │ │+ /ext. │ │  (12 mods,      │ │AGENTS  │ │OAuth  │
-│  |file_  | │ footer│ │/nextTurn│ │  20 adapters)   │ │.md     │ │       │
+│  |file_  | │ footer│ │/follow-up│ │  20 adapters)   │ │.md     │ │       │
 │  │mutation│ │ help  │ │        │ │script/ (2 mods) │ │skills  │ │       │
 │  │_queue  │ │ ...   │ │        │ │  Rhai scripting │ │        │ │       │
 │  │cancel  │ │ ~14K  │ │        │ │  engine         │ │        │ │       │
@@ -380,7 +380,7 @@ The project is a **Cargo workspace** with two crates:
   sequential edits to the same file without races.
 
 - **Steering / follow-up** — rab implements pi's `steering_mode` and
-  `follow_up_mode` settings (configurable per-session), and the `/nextTurn`
+  `follow_up_mode` settings (configurable per-session), and the `/follow-up`
   slash command for queueing messages during a turn.
 
 - **Branch summarization** — merged into `compaction.rs` (~930 lines, no separate
@@ -395,7 +395,7 @@ The project is a **Cargo workspace** with two crates:
 |---|---|---|
 | `pi-tui` (terminal UI, components, editor) | `tui/src/` + `src/agent/ui/` | ✅ Complete — ~60 modules, ~29K lines (tui/src ~15.3K + agent/ui ~13.8K). Direct Rust port on crossterm 0.29. Includes Image (Kitty), kill ring, undo stack, TerminalColors (OSC 11), TreeSelector, ConfirmOverlay, LoginDialog, OAuthSelector, ScopedModelsSelector, ForkSelector, SettingsList, SettingsSelector, ExtensionsSelector, SessionPicker, header, footer, tool/assistant/user message renders. |
 | `pi-agent-core` (agent loop, session, compaction, skills) | Delegated to **yoagent** (agent loop, types, provider, session tree, skills) + rab's `AgentSession` (session lifecycle, compaction, branching) | ✅ Agent loop in yoagent (`yoagent::agent::Agent`). ✅ Session in `agent/session.rs` (~1835 lines), wraps `yoagent::Session`. ✅ Compaction in `compaction.rs` (~930 lines) with branch summarization merged in. ✅ Skills loaded via `yoagent::skills::SkillSet`. |
-| `coding-agent` (CLI, extensions, tools, settings, commands) | `main.rs`, `cli/`, `builtin/`, `extensions/`, `settings.rs`, `provider/auth.rs`, `src/extension/` | ✅ CLI args in `cli/args.rs`, startup in `cli/run.rs`, print mode in `cli/print_mode.rs`. ✅ Tools (read/write/edit/bash/grep/find/ls), settings, auth, CLI done. ✅ 22 slash commands including `/export`, `/import`, `/settings`, `/extensions`, `/nextTurn`, `/stop`. ✅ Prompt templates as `/name` commands. ✅ Extension trait with tools, commands, renderers, skills, hooks. |
+| `coding-agent` (CLI, extensions, tools, settings, commands) | `main.rs`, `cli/`, `builtin/`, `extensions/`, `settings.rs`, `provider/auth.rs`, `src/extension/` | ✅ CLI args in `cli/args.rs`, startup in `cli/run.rs`, print mode in `cli/print_mode.rs`. ✅ Tools (read/write/edit/bash/grep/find/ls), settings, auth, CLI done. ✅ 22 slash commands including `/export`, `/import`, `/settings`, `/extensions`, `/follow-up`, `/stop`. ✅ Prompt templates as `/name` commands. ✅ Extension trait with tools, commands, renderers, skills, hooks. |
 | `GrepTool`, `FindTool`, `LsTool` (pi agent tools) | `src/extensions/file_search.rs` | ✅ grep (ripgrep/grep fallback), find (fd/find fallback), ls — all with pluggable operations. |
 | provider registry + model catalog | `src/provider/` | ✅ `ProviderRegistry` loading built-in + user models.json. ✅ `RabOpenAiCompatProvider` for rich OpenAI-compatible streaming. ✅ Anthropic via yoagent's native `Agent::from_config()`. ✅ OAuth support (device code flow, GitHub Copilot). ✅ `rab generate-models` subcommand. |
 | MCP adapter (pi-mcp-adapter) | `src/extensions/mcp/` (6 modules) | ✅ Proxy `mcp` tool, direct tool adapters, config loading (global+project merge), server lifecycle (lazy connect, idle timeout), persistent metadata cache, tool renderers. |
@@ -420,7 +420,7 @@ The project is a **Cargo workspace** with two crates:
 | Settings deep merge | `settings.rs` — `DeepMerge` trait, nested config structs | ✅ Full pi-compatible settings with nested blocks. `ExtensionsConfig` for extension enable/disable. |
 | Auth backend pattern | `src/provider/auth.rs` — `AuthStorageBackend` enum (File/InMemory) | ✅ Lock-based read-modify-write semantics, pi-compatible `AuthStorageBackend` pattern. |
 | Extension enable/disable | `/extensions` command + `ExtensionsConfig` | ✅ Per-extension toggle, persists to settings.json. `ExtensionDefault::Builtin/Enabled/Disabled`. |
-| Steering / follow-up | `steering_mode`, `follow_up_mode` settings, `/nextTurn` command | ✅ Pi-compatible turn-steering with one-at-a-time, all, manual modes. |
+| Steering / follow-up | `steering_mode`, `follow_up_mode` settings, `/follow-up` command | ✅ Pi-compatible turn-steering with one-at-a-time, all, manual modes. |
 | WASM plugin system | Not started | ⬜ Phase 2 |
 
 ---
@@ -553,7 +553,7 @@ pub enum CommandResult {
     SessionNamed, OpenSettings, ScopedModels, ExportSession,
     ImportSession, CopyLastMessage, ShowChangelog, ForkSession,
     CloneSession, SessionTree, TrustDecision, Login, Logout,
-    CompactSession, Stop, NextTurn, ExtensionsToggle,
+    CompactSession, Stop, FollowUp, ExtensionsToggle,
     ...
 }
 
@@ -916,11 +916,11 @@ Provides a simple text-based display for tool calls and results.
 | `/reload` | `Reloaded` | Reload keybindings, extensions, skills, prompts, themes |
 | `/copy` | `CopyLastMessage` | Copy last assistant message to clipboard |
 | `/hotkeys` | `ShowHelp` | Show keyboard shortcuts (dismiss on any key) |
-| `/nextTurn` | `NextTurn { text }` | Queue a message for the next turn |
+| `/follow-up <message>` | `FollowUp { text }` | Queue a follow-up message — delivered after agent responds, or submits when idle |
 
 ### Changes from previous version
 
-- **New**: `/extensions`, `/nextTurn`, `/stop`
+- **New**: `/extensions`, `/follow-up`, `/stop`
 - **Removed**: `/share`, `/changelog`, `/trust`
 - `/stop` replaces Ctrl+C interrupt semantics
 - `/extensions` provides runtime toggle for extension enable/disable

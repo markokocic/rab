@@ -241,8 +241,6 @@ pub struct App {
     pub pending_label_changes: PendingLabelChanges,
     /// Stop-requested flag shared with agent's before_turn callback.
     pub stop_requested: Arc<AtomicBool>,
-    /// Messages queued via /nextTurn (delivered at the start of the next agent run).
-    pub next_turn_queue: Vec<yoagent::types::AgentMessage>,
     /// Messages saved from steer/follow-up queues when stop was requested.
     pub saved_queued_msgs: Vec<yoagent::types::AgentMessage>,
 }
@@ -502,7 +500,6 @@ impl App {
             last_status_len: None,
             pending_label_changes: Rc::new(RefCell::new(Vec::new())),
             stop_requested: Arc::new(AtomicBool::new(false)),
-            next_turn_queue: Vec::new(),
             saved_queued_msgs: Vec::new(),
         };
 
@@ -558,7 +555,6 @@ impl App {
         self.tool_call_start_times.clear();
         self.pending_submit = None;
         self.pending_preloaded_msgs = None;
-        self.next_turn_queue.clear();
         self.saved_queued_msgs.clear();
         self.stop_requested.store(false, Ordering::Relaxed);
     }
@@ -1116,18 +1112,6 @@ pub async fn run(config: AppConfig, session: AgentSession) -> anyhow::Result<()>
         // Handle pending agent submission (async)
         if !app.is_streaming {
             let agent_ready = app.agent.as_ref().is_none_or(|a| !a.is_streaming());
-
-            // Auto-trigger next turn from /nextTurn queued messages (pi-compatible).
-            // After the agent finishes, if messages were queued via /nextTurn, start
-            // a new turn with them automatically instead of waiting for the user to
-            // type another message.
-            if agent_ready && app.pending_submit.is_none() && !app.next_turn_queue.is_empty() {
-                let first = app.next_turn_queue.remove(0);
-                let text = crate::agent::types::message_text(&first);
-                let remaining = std::mem::take(&mut app.next_turn_queue);
-                app.pending_preloaded_msgs = Some(remaining);
-                app.pending_submit = Some(text);
-            }
 
             if agent_ready && let Some(text) = app.pending_submit.take() {
                 let preloaded = app.pending_preloaded_msgs.take();

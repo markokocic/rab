@@ -638,12 +638,18 @@ pub fn handle_command_result(app: &mut App, result: CommandResult) {
                 .store(true, std::sync::atomic::Ordering::Relaxed);
             app.status_text = Some("Stop requested — finishing current turn…".into());
         }
-        CommandResult::NextTurn { text } => {
+        CommandResult::FollowUp { text } => {
             if text.is_empty() {
-                app.status_text = Some("Usage: /nextTurn <message>".into());
+                app.status_text = Some("Usage: /follow-up <message>".into());
+            } else if app.is_streaming && app.agent.as_ref().is_some_and(|a| a.is_streaming()) {
+                let msg = super::user_agent_message(&text);
+                if let Some(ref agent) = app.agent {
+                    agent.follow_up(msg);
+                    app.status_text =
+                        Some("Message queued — will be sent after agent responds".into());
+                }
             } else {
-                app.next_turn_queue.push(super::user_agent_message(&text));
-                app.status_text = Some("Message queued for next turn".into());
+                app.pending_submit = Some(text);
             }
         }
     }
