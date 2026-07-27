@@ -55,10 +55,11 @@ impl SettingsList {
         search_enabled: bool,
     ) -> Self {
         let filtered_indices: Vec<usize> = (0..items.len()).collect();
+        let selected_index = Self::first_interactive(&filtered_indices, &items);
         Self {
             items,
             filtered_indices,
-            selected_index: 0,
+            selected_index,
             max_visible: max_visible.max(1),
             search_query: String::new(),
             search_enabled,
@@ -89,16 +90,47 @@ impl SettingsList {
         self.filtered_indices.len()
     }
 
+    /// Whether the item at the given filtered index is interactive (has values to cycle through).
+    fn is_interactive(&self, filtered_idx: usize) -> bool {
+        self.filtered_indices
+            .get(filtered_idx)
+            .and_then(|&i| self.items.get(i))
+            .and_then(|item| item.values.as_ref())
+            .is_some_and(|v| !v.is_empty())
+    }
+
+    /// Find the first interactive item index in the filtered list.
+    fn first_interactive(filtered: &[usize], items: &[SettingItem]) -> usize {
+        filtered
+            .iter()
+            .position(|&i| {
+                items
+                    .get(i)
+                    .and_then(|item| item.values.as_ref())
+                    .is_some_and(|v| !v.is_empty())
+            })
+            .unwrap_or(0)
+    }
+
     fn move_up(&mut self) {
         let count = self.effective_count();
         if count == 0 {
             return;
         }
-        self.selected_index = if self.selected_index == 0 {
+        let mut new_idx = if self.selected_index == 0 {
             count - 1
         } else {
             self.selected_index - 1
         };
+        // Skip non-interactive items
+        let mut checked = 0;
+        while !self.is_interactive(new_idx) && checked < count {
+            new_idx = if new_idx == 0 { count - 1 } else { new_idx - 1 };
+            checked += 1;
+        }
+        if self.is_interactive(new_idx) {
+            self.selected_index = new_idx;
+        }
     }
 
     fn move_down(&mut self) {
@@ -106,11 +138,20 @@ impl SettingsList {
         if count == 0 {
             return;
         }
-        self.selected_index = if self.selected_index >= count - 1 {
+        let mut new_idx = if self.selected_index >= count - 1 {
             0
         } else {
             self.selected_index + 1
         };
+        // Skip non-interactive items
+        let mut checked = 0;
+        while !self.is_interactive(new_idx) && checked < count {
+            new_idx = if new_idx >= count - 1 { 0 } else { new_idx + 1 };
+            checked += 1;
+        }
+        if self.is_interactive(new_idx) {
+            self.selected_index = new_idx;
+        }
     }
 
     fn activate_selected(&mut self) {
@@ -141,7 +182,7 @@ impl SettingsList {
             self.filtered_indices =
                 fuzzy_filter(&self.items, &self.search_query, |item| &item.label);
         }
-        self.selected_index = 0;
+        self.selected_index = Self::first_interactive(&self.filtered_indices, &self.items);
     }
 }
 
