@@ -460,8 +460,45 @@ fn split_words(text: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn test_theme() -> crate::agent::ui::theme::RabTheme {
-        crate::agent::ui::theme::current_theme().clone()
+    /// Minimal theme that wraps text in ANSI escape codes for testing.
+    struct TestTheme;
+
+    impl Theme for TestTheme {
+        fn fg(&self, color: &str, text: &str) -> String {
+            // Return colored text with ANSI codes
+            match color {
+                "toolDiffRemoved" | "diffIntraRemove" => {
+                    format!("\x1b[31m{}\x1b[39m", text)
+                }
+                "toolDiffAdded" | "diffIntraAdd" => {
+                    format!("\x1b[32m{}\x1b[39m", text)
+                }
+                "toolDiffContext" => {
+                    format!("\x1b[90m{}\x1b[39m", text)
+                }
+                _ => text.to_string(),
+            }
+        }
+
+        fn bg(&self, _color: &str, text: &str) -> String {
+            text.to_string()
+        }
+
+        fn bold(&self, text: &str) -> String {
+            format!("\x1b[1m{}\x1b[22m", text)
+        }
+
+        fn italic(&self, text: &str) -> String {
+            format!("\x1b[3m{}\x1b[23m", text)
+        }
+
+        fn inverse(&self, text: &str) -> String {
+            format!("\x1b[7m{}\x1b[27m", text)
+        }
+    }
+
+    fn test_theme() -> TestTheme {
+        TestTheme
     }
 
     #[test]
@@ -481,7 +518,6 @@ mod tests {
 
     #[test]
     fn test_context_lines() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = " line1\n line2\n";
         let result = render_diff(diff, &theme);
@@ -493,7 +529,6 @@ mod tests {
 
     #[test]
     fn test_removed_line() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "-old_line\n";
         let result = render_diff(diff, &theme);
@@ -505,7 +540,6 @@ mod tests {
 
     #[test]
     fn test_added_line() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "+new_line\n";
         let result = render_diff(diff, &theme);
@@ -516,7 +550,6 @@ mod tests {
 
     #[test]
     fn test_single_line_modification() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "-foo\n+bar\n";
         let result = render_diff(diff, &theme);
@@ -536,7 +569,6 @@ mod tests {
 
     #[test]
     fn test_single_line_modification_with_line_numbers() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "- 42 foo\n+ 42 bar\n";
         let result = render_diff(diff, &theme);
@@ -561,7 +593,6 @@ mod tests {
 
     #[test]
     fn test_multi_line_removes() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "-a\n-b\n+c\n";
         let result = render_diff(diff, &theme);
@@ -574,7 +605,6 @@ mod tests {
 
     #[test]
     fn test_multi_line_removes_no_intra_diff() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "-aaa\n-bbb\n+ccc\n+ddd\n";
         let result = render_diff(diff, &theme);
@@ -601,7 +631,6 @@ mod tests {
 
     #[test]
     fn test_tabs_replaced() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = "-\tindented\n";
         let result = render_diff(diff, &theme);
@@ -611,7 +640,6 @@ mod tests {
 
     #[test]
     fn test_context_line_format() {
-        crate::agent::ui::theme::init_theme(Some("dark"), false);
         let theme = test_theme();
         let diff = " context\n";
         let result = render_diff(diff, &theme);

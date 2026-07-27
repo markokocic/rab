@@ -397,13 +397,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn collect_errors_caps_at_max() {
-        let mut parser = tree_sitter::Parser::new();
-        // Use a simple trick: we can't set a language here in unit tests
-        // without a grammar, so just test the snippet helper directly.
-    }
-
-    #[test]
     fn render_names_expected_token() {
         let e = SyntaxError {
             line: 5,

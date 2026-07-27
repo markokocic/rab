@@ -1706,6 +1706,7 @@ dependencies = [
  "serde",
  "serde_json",
  "syntect",
+ "tempfile",
  "unicode-segmentation",
  "unicode-width",
 ]
