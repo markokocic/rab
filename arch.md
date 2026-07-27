@@ -11,8 +11,8 @@ The project is a **Cargo workspace** with two crates:
 
 | Crate | Directory | Lines | Purpose |
 |-------|-----------|-------|---------|
-| `rab-agent` | `src/` | ~52K | Agent loop, CLI, built-in tools, settings, TUI, agent UI, extensions (MCP, tree-sitter, file-search), provider layer, auth |
-| `rab-tui` | `tui/` | ~5.6K | Reusable terminal UI framework (Component, Theme, editor, markdown, image) |
+| `rab-agent` | `src/` | ~43.6K | Agent loop, CLI, built-in tools, settings, TUI, agent UI, extensions (MCP, tree-sitter, file-search, script), provider layer, auth |
+| `rab-tui` | `tui/` | ~15.3K | Reusable terminal UI framework (Component, Theme, editor, markdown, image) |
 
 > **Note:** `extension/`, `provider/`, and `util/` are no longer separate crates. They are
 > directories under `src/` with their own `mod.rs`, re-exported as `crate::extension::*`,
@@ -89,20 +89,21 @@ The project is a **Cargo workspace** with two crates:
 │  │    Lines 2+: yoagent JSONL entries (append-friendly)        │   │
 │  └──────────────────────────────────────────────────────────────┘   │
 │                                                                      │
-│  ┌────▼──┐ ┌────▼──┐ ┌────▼──┐ ┌────▼──┐ ┌────▼──┐ ┌────▼──┐      │
-│  │builtin│ │  tui/ │ │commands│ │extens-│ │settings│ │ auth  │      │
-│  │read   │ │ agent/│ │.rs     │ │ions/  │ │.rs     │ │.rs    │      │
-│  │write  │ │ screen│ │22 slash│ ┌──────────────┐ │~/.rab/ │ │API    │
-│  │edit   │ │editor │ │commands│ │file_search (3)│ │settings│ │keys,  │
-│  │bash   │ │ list  │ │+ /ext. │ │mcp/ (6 mods)  │ │AGENTS  │ │OAuth  │
-│  |file_  | │       │ │/nextTurn│ │tree_sitter/  │ │.md     │ │       │
-│  │mutation│ │       │ │        │ │  (12 mods,   │ │skills  │ │       │
-│  │_queue  │ │       │ │        │ │  20 adapters) │ │        │ │       │
-│  │cancel  │ │       │ │        │ │AGENTS.md     │ │        │ │       │
-│  └──┬────┘ │       │ │        │ │skills        │ │        │ │       │
-│     │      │       │ │        │ │prompts/      │ │        │ │       │
-│     │      │       │ │        │ │prompt_templ  │ │        │ │       │
-│     │      └───────┘ │        │ └──────────────┘ └───────┘ └───────┘  │
+│  ┌────▼──┐ ┌────▼──┐ ┌────▼──┐ ┌────▼────▼────▼──┐ ┌────▼──┐ ┌────▼──┐      │
+│  │builtin│ │  tui/ │ │commands│ │extensions/      │ │settings│ │ auth  │      │
+│  │read   │ │ agent/│ │.rs     │ │file_search (3)  │ │.rs     │ │.rs    │      │
+│  │write  │ │ app/  │ │22 slash│ │mcp/ (6 mods)    │ │~/.rab/ │ │API    │
+│  │edit   │ │components│commands│ │tree_sitter/     │ │settings│ │keys,  │
+│  │bash   │ │ theme │ │+ /ext. │ │  (12 mods,      │ │AGENTS  │ │OAuth  │
+│  |file_  | │ footer│ │/nextTurn│ │  20 adapters)   │ │.md     │ │       │
+│  │mutation│ │ help  │ │        │ │script/ (2 mods) │ │skills  │ │       │
+│  │_queue  │ │ ...   │ │        │ │  Rhai scripting │ │        │ │       │
+│  │cancel  │ │ ~14K  │ │        │ │  engine         │ │        │ │       │
+│  └──┬────┘ │       │ │        │ │AGENTS.md        │ │        │ │       │
+│     │      │       │ │        │ │skills           │ │        │ │       │
+│     │      │       │ │        │ │prompts/         │ │        │ │       │
+│     │      │       │ │        │ │prompt_templ     │ │        │ │       │
+│     │      └───────┘ │        │ └─────────────────┘ └───────┘ └───────┘  │
 │     │                │        │                                        │
 │     │     impl Extension trait + yoagent::types::AgentTool            │
 │     │                                                                  │
@@ -185,13 +186,6 @@ The project is a **Cargo workspace** with two crates:
 │  │  │    supports_strict_mode, supports_long_cache_retention│   │   │
 │  │  └──────────────────────────────────────────────────────┘   │   │
 │  │  ┌──────────────────────────────────────────────────────┐   │   │
-│  │  │           RabAnthropicProvider (anthropic.rs)         │   │   │
-│  │  │  Thin wrapper around yoagent's AnthropicProvider.    │   │   │
-│  │  │  Fixes the hardcoded "anthropic" provider name in    │   │   │
-│  │  │  assistant messages to the per-model provider from   │   │   │
-│  │  │  ModelConfig (for correct cost tracking/display).    │   │   │
-│  │  └──────────────────────────────────────────────────────┘   │   │
-│  │  ┌──────────────────────────────────────────────────────┐   │   │
 │  │  │           OAuth device flow (oauth/)                  │   │   │
 │  │  │  Generic OAuth provider trait + registry matching   │   │   │
 │  │  │  pi's OAuthProviderInterface.                       │   │   │
@@ -256,18 +250,19 @@ The project is a **Cargo workspace** with two crates:
 │                       │                                              │
 │  ┌────────────────────▼─────────────────────────────────────────┐   │
 │  │  Provider backends                                           │   │
-│  │  OpenCode Go (opencode.ai/zen/go/v1) — default               │   │
-│  │  OpenCode (opencode.ai/zen/v1)                               │   │
-│  │  Anthropic — auto-detected by model API config               │   │
-│  │  OpenAI — auto-detected by model API config                  │   │
-│  │  Google / Ollama — auto-detected by model API config         │   │
-│  │  GitHub Copilot (api.individual.githubcopilot.com)           │   │
-│  │  DeepSeek (api.deepseek.com)                                 │   │
+│  │  Protocol auto-selection based on ModelConfig.api_protocol:  │   │
+│  │  - OpenAiCompletions → RabOpenAiCompatProvider               │   │
+│  │  - All others (AnthropicMessages, OpenAiResponses,           │   │
+│  │    GoogleGenerativeAi) → Agent::from_config(mc)              │   │
+│  │                                                              │   │
+│  │  Supported backends (configured via models.json):            │   │
+│  │  OpenCode Go, OpenCode, Anthropic, OpenAI, Google, Ollama,   │   │
+│  │  GitHub Copilot, DeepSeek, and any OpenAI-compatible API     │   │
 │  └──────────────────────────────────────────────────────────────┘   │
 │                                                                      │
 │  ┌──────────────────────────────────────────────────────────────┐   │
-│  │  TUI (tui/src/ + src/agent/ui/) — 50+ modules,               │   │
-│  │  ~9K lines total                                              │   │
+│  │  TUI (tui/src/ + src/agent/ui/) — ~60 modules,               │   │
+│  │  ~29K lines total (tui/src ~15.3K + agent/ui ~13.8K)         │   │
 │  │  Direct Rust port on crossterm 0.29                          │   │
 │  │  Image (Kitty protocol), TerminalColors (OSC 11 detection),  │   │
 │  │  kill ring, undo stack, TreeSelector, ConfirmOverlay,        │   │
@@ -297,14 +292,15 @@ The project is a **Cargo workspace** with two crates:
   This greatly simplified the build while keeping clean module boundaries.
 
 - **Custom provider layer over yoagent** — rab has its own `ProviderRegistry` that
-  loads a built-in model catalog (`src/provider/models.json`, ~17910 lines)
+  loads a built-in model catalog (`src/provider/models.json`, ~17919 lines)
   merged with user overrides (`~/.rab/agent/models.json`). On top of yoagent's
-  providers, rab also provides:
+  providers, rab provides:
   - `RabOpenAiCompatProvider` — custom streaming provider that handles DeepSeek
     thinking format, `reasoning_content`, configurable `max_tokens_field`, and all
     pi `OpenAICompletionsCompat` flags stored in model config.
-  - `RabAnthropicProvider` — thin wrapper correcting the provider name in assistant
-    messages (yoagent hardcodes "anthropic", this uses the per-model provider name).
+  - AnthropicMessages API models use yoagent's native `Agent::from_config()` — no
+    custom wrapper needed. The old `RabAnthropicProvider` was removed as yoagent
+    now handles provider name injection correctly.
 
 - **`rab generate-models` subcommand** — fetches `https://models.dev/api.json`,
   applies pi-style corrections (DeepSeek, Qwen, Grok, Kimi, Anthropic Messages API
@@ -323,16 +319,18 @@ The project is a **Cargo workspace** with two crates:
 - **Multi-protocol agent selection** — `main.rs` resolves the model via
   `ProviderRegistry`, then selects the appropriate yoagent provider based on
   `ApiProtocol`:
-  - `OpenAiCompletions` → `Agent::from_provider(RabOpenAiCompatProvider, mc)`
-  - `AnthropicMessages` → `Agent::from_provider(RabAnthropicProvider, mc)`
-  - `OpenAiResponses` → `Agent::from_config(mc)`
-  - `GoogleGenerativeAi` → `yoagent::provider::GoogleProvider`
-  - Fallback → `yoagent::provider::OpenAiCompatProvider`
+  - `OpenAiCompletions` → `RabOpenAiCompatProvider`
+  - `AnthropicMessages`, `OpenAiResponses`, `GoogleGenerativeAi`
+    → `Agent::from_config(mc)` (yoagent's native providers)
+
+- **Rhai scripting extension** — `src/extensions/script/` (2 modules, ~988 lines) provides a
+  Rhai-based plugin system. Users place `.rhai` files or directories with
+  `main.rhai` in `~/.rab/agent/extensions/` or `.rab/extensions/`. Each script
+  exports `fn on_load()` returning an `Extension` object with tools, commands,
+  hooks, and skills. The old Steel scripting engine was removed in favor of Rhai
+  as the sole dynamic extension language.
 
 - **One extension mechanism** — built-in tools and user extensions use the same
-  `Extension` trait. No separate tool registration path. All tools, commands,
-  renderers, and skills go through `Extension`. Extensions have a `default_state()`
-  (Builtin/Enabled/Disabled) and can be toggled via `/extensions` at runtime.
 
 - **ToolDefinition wraps every tool** — each `AgentTool` is wrapped in a
   `ToolDefinition` that carries prompt snippet metadata, guidelines, argument
@@ -354,7 +352,7 @@ The project is a **Cargo workspace** with two crates:
   tools: `list_symbols`, `find_definition`, `find_callers`, `get_symbol_body`,
   `find_callees`. 20 language adapters (Rust, TypeScript, Python, Go, Java, C, C++,
   C#, Scala, Swift, Zig, Bash, Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, etc.).
-  Downloads WASM grammars from jsDelivr CDN on first use. Registers before-hooks on
+  Native crate grammars (no WASM). Registers before-hooks on
   `write` and `edit` tools for syntax validation (delimiter balance + tree-sitter parse).
 
 - **OAuth support** — `src/provider/oauth/` implements pi's `OAuthProviderInterface`
@@ -392,15 +390,15 @@ The project is a **Cargo workspace** with two crates:
 
 | pi component | rab equivalent | Status |
 |---|---|---|
-| `pi-tui` (terminal UI, components, editor) | `tui/src/` + `src/agent/ui/` | ✅ Complete — 50+ modules, ~9K lines. Direct Rust port on crossterm 0.29. Includes Image (Kitty), kill ring, undo stack, TerminalColors (OSC 11), TreeSelector, ConfirmOverlay, LoginDialog, OAuthSelector, ScopedModelsSelector, ForkSelector, SettingsList, SettingsSelector, ExtensionsSelector, SessionPicker. |
+| `pi-tui` (terminal UI, components, editor) | `tui/src/` + `src/agent/ui/` | ✅ Complete — ~60 modules, ~29K lines (tui/src ~15.3K + agent/ui ~13.8K). Direct Rust port on crossterm 0.29. Includes Image (Kitty), kill ring, undo stack, TerminalColors (OSC 11), TreeSelector, ConfirmOverlay, LoginDialog, OAuthSelector, ScopedModelsSelector, ForkSelector, SettingsList, SettingsSelector, ExtensionsSelector, SessionPicker, header, footer, tool/assistant/user message renders. |
 | `pi-agent-core` (agent loop, session, compaction, skills) | Delegated to **yoagent** (agent loop, types, provider, session tree, skills) + rab's `AgentSession` (session lifecycle, compaction, branching) | ✅ Agent loop in yoagent (`yoagent::agent::Agent`). ✅ Session in `agent/session.rs` (~1835 lines), wraps `yoagent::Session`. ✅ Compaction in `compaction.rs` (~930 lines) with branch summarization merged in. ✅ Skills loaded via `yoagent::skills::SkillSet`. |
 | `coding-agent` (CLI, extensions, tools, settings, commands) | `main.rs`, `cli/`, `builtin/`, `extensions/`, `settings.rs`, `provider/auth.rs`, `src/extension/` | ✅ CLI args in `cli/args.rs`, startup in `cli/run.rs`, print mode in `cli/print_mode.rs`. ✅ Tools (read/write/edit/bash/grep/find/ls), settings, auth, CLI done. ✅ 22 slash commands including `/export`, `/import`, `/settings`, `/extensions`, `/nextTurn`, `/stop`. ✅ Prompt templates as `/name` commands. ✅ Extension trait with tools, commands, renderers, skills, hooks. |
 | `GrepTool`, `FindTool`, `LsTool` (pi agent tools) | `src/extensions/file_search.rs` | ✅ grep (ripgrep/grep fallback), find (fd/find fallback), ls — all with pluggable operations. |
-| provider registry + model catalog | `src/provider/` | ✅ `ProviderRegistry` loading built-in + user models.json. ✅ `RabOpenAiCompatProvider` for rich OpenAI-compatible streaming. ✅ `RabAnthropicProvider` (thin wrapper). ✅ OAuth support (device code flow, GitHub Copilot). ✅ `rab generate-models` subcommand. |
+| provider registry + model catalog | `src/provider/` | ✅ `ProviderRegistry` loading built-in + user models.json. ✅ `RabOpenAiCompatProvider` for rich OpenAI-compatible streaming. ✅ Anthropic via yoagent's native `Agent::from_config()`. ✅ OAuth support (device code flow, GitHub Copilot). ✅ `rab generate-models` subcommand. |
 | MCP adapter (pi-mcp-adapter) | `src/extensions/mcp/` (6 modules) | ✅ Proxy `mcp` tool, direct tool adapters, config loading (global+project merge), server lifecycle (lazy connect, idle timeout), persistent metadata cache, tool renderers. |
-| tree-sitter tools (pi-tree-sitter) | `src/extensions/tree_sitter/` (12 modules, 20 adapters) | ✅ `list_symbols`, `find_definition`, `find_callers`, `get_symbol_body`, `find_callees`. 20 language adapters. WASM grammar download + caching. Before-hooks for write/edit syntax validation. |
-| provider | `yoagent::provider::*` + `rab::provider::RabOpenAiCompatProvider` + `rab::provider::RabAnthropicProvider` | ✅ Multi-protocol: RabOpenAiCompatProvider (OpenAiCompletions), RabAnthropicProvider (AnthropicMessages), OpenAiResponsesProvider, GoogleProvider. Auto-detection by model config's `ApiProtocol`. |
-| `beforeToolCall` / `afterToolCall` | `ToolDefinition.before_tool_call` / `.after_tool_call` + global hook system | ✅ Per-tool hooks + global `Extension::tool_hooks()` registration for blocking/preprocessing/postprocessing |
+| tree-sitter tools (pi-tree-sitter) | `src/extensions/tree_sitter/` (12 modules, 20 adapters) | ✅ `list_symbols`, `find_definition`, `find_callers`, `get_symbol_body`, `find_callees`. 20 language adapters. Native crate grammars (no WASM). Before-hooks for write/edit syntax validation. |
+| provider | `yoagent::provider::*` + `rab::provider::RabOpenAiCompatProvider` | ✅ Multi-protocol: RabOpenAiCompatProvider (OpenAiCompletions), others via `Agent::from_config()`. Auto-detection by model config's `ApiProtocol`. |
+| Rhai scripting | `src/extensions/script/` (2 modules) | ✅ Dynamic extensions via Rhai scripts. Tools, commands, hooks, skills definable in `.rhai` files. |
 | `validateToolArguments` | `src/extension/coerce::validate_tool_arguments()` | ✅ Full JSON Schema validation with pi-compatible error paths |
 | Argument coercion | `src/extension/coerce::coerce_with_json_schema()` | ✅ Type coercion matching pi's `Value.Convert` + `coerceWithJsonSchema` |
 | Theme system | `src/agent/ui/theme.rs` | ✅ JSON theme system with resolution, fallback, detection (~794 lines) |
@@ -787,11 +785,11 @@ Removed unused compat fields that were in the previous version:
 
 Compat data is carried alongside `ModelConfig` (not smuggled through `_rab_` headers).
 
-### RabAnthropicProvider (`anthropic.rs`) — simplified
+### AnthropicMessages protocol
 
-Now a thin wrapper around `yoagent::provider::AnthropicProvider`. Its only job is
-correcting the hardcoded `"anthropic"` provider name in assistant messages to the
-per-model provider name from `ModelConfig` (for correct cost tracking and display).
+Anthropic Messages API models use yoagent's native `Agent::from_config()` — no
+custom rab wrapper. The old `RabAnthropicProvider` was removed after yoagent fixed
+provider name injection in assistant messages.
 
 ---
 
@@ -1106,9 +1104,10 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 
 ### Grammar management
 
-- Downloads WASM grammars from jsDelivr CDN on first use per extension.
-- Caches to `~/.cache/rab/tree-sitter/`.
-- `GrammarManager` provides async `ensure()`, sync `check_cached()`, `with_parser()`, `parse()`.
+- All grammars are statically linked via native Rust crate dependencies (tree-sitter-* crates).
+- No WASM, no wasmtime, no CDN downloads, no disk cache.
+- Grammars are always available — no async initialization needed.
+- `GrammarManager` provides `ensure()`, `with_parser()`, `parse()`.
 
 ### Syntax validation hooks
 
@@ -1143,6 +1142,7 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 │   ├── APPEND_SYSTEM.md       # appended to system prompt
 │   ├── AGENTS.md              # global context file
 │   ├── mcp.json               # MCP server configuration
+│   ├── extensions/            # Rhai script plugins (.rhai or dirs with main.rhai)
 │   └── prompts/               # prompt templates (.md files)
 ├── keybindings.json           # custom keybindings
 ├── extensions/                # ⬜ WASM plugins (Phase 2)
@@ -1157,7 +1157,8 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 ├── .rab/
 │   ├── settings.json          # project-local overrides
 │   ├── SYSTEM.md              # project-local system prompt
-│   └── APPEND_SYSTEM.md       # project-local append prompt
+│   ├── APPEND_SYSTEM.md       # project-local append prompt
+│   └── extensions/            # project-local Rhai script extensions
 ├── AGENTS.md                  # project context (also walks parent dirs)
 └── CLAUDE.md                  # alias for AGENTS.md
 ```
@@ -1166,27 +1167,29 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 
 ## Module count
 
-- **Source modules**: 204 `*.rs` files (excludes target/, tests/)
-- **Total lines**: ~57,617
-- **Tests**: ~696 `#[test]` annotations (across unit + integration tests)
-- **TUI modules**: 31 `tui/src/` files + ~25 `src/agent/ui/` files
-- **Integration tests**: `tests/` directory with 4 test files (auth, commands, settings, common)
+- **Source modules**: 150 `*.rs` files (119 src/ + 31 tui/src/, excludes target/, tests/)
+- **Total lines**: ~58,920
+- **Tests**: ~679 `#[test]` annotations (across unit + integration tests)
+- **TUI modules**: 31 `tui/src/` files + ~31 `src/agent/ui/` files
+- **Integration tests**: `tests/` directory with 3 test files (auth, commands, settings) + common helpers
 
 ### Per-area line counts
 
 | Area | Lines | Files |
 |------|-------|-------|
-| Agent (session, compaction, types, system_prompt, etc.) | ~5,778 | 10 |
-| Agent UI (app, components, theme, render, etc.) | ~13,028 | 31 |
-| Built-in tools (read, write, edit, bash, export, extension, etc.) | ~3,200+ | 8 |
-| CLI (args, run, print_mode, session) | ~1,100+ | 4 |
-| Extensions (file_search, mcp, tree_sitter) | ~6,500+ | 27 |
-| Provider layer (models, auth, oauth, openai_compat, etc.) | ~5,800+ | 11 |
-| Extension module (traits, types, hooks, coerce) | ~1,300+ | 5 |
+| Agent (session, compaction, types, system_prompt, etc.) | ~5,601 | 10 |
+| Agent UI (app, components, theme, editor, footer, etc.) | ~13,818 | 31 |
+| Built-in tools (read, write, edit, bash, export, commands, extension, file_mutation_queue) | ~7,227 | 8 |
+| CLI (args, run, print_mode, session) | ~1,116 | 4 |
+| Extensions (file_search, mcp, tree_sitter, script) | ~8,516 | 29 |
+| Provider layer (models, auth, oauth, openai_compat, etc.) | ~3,741 | 11 |
+| Extension module (traits, types, hooks, coerce) | ~1,546 | 5 |
 | Settings | ~1,508 | 1 |
-| Utility (paths, tls) | ~500+ | 3 |
+| Utility (paths, tls) | ~330 | 3 |
 | lib.rs + main.rs | ~191 | 2 |
-| TUI (rab-tui crate) | ~5,600 | 31 |
+| **rab-agent total** | **~43,594** | **104** |
+| **rab-tui (tui/src/)** | **~15,326** | **31** |
+| **Grand total** | **~58,920** | **135** |
 
 ---
 
@@ -1194,13 +1197,12 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 
 ```
 rab (EPL-2.0)
-├── rab-tui 0.1.1          (EPL-2.0)        - TUI framework (crossterm components)
+├── rab-tui 0.1.2          (EPL-2.0)        - TUI framework (crossterm components)
 │   ├── comrak 0.54       (MIT)             - markdown parsing (GFM)
 │   ├── syntect 5.3       (MIT/MPL 2.0, opt) - syntax highlighting
 │   └── crossterm 0.29    (MIT)             - terminal I/O
 ├── yoagent 0.13.1        (MIT)             - agent loop, provider, types, session tree,
 │                                               skills, MCP types
-│   └── reqwest 0.13     (Apache 2.0)       - HTTP client
 ├── tokio 1              (MIT)              - async runtime
 ├── tokio-util 0.7       (MIT)              - CancellationToken
 ├── serde + serde_json 1 (MIT)              - JSON serialization
@@ -1222,7 +1224,10 @@ rab (EPL-2.0)
 ├── webpki-root-certs 1  (Apache 2.0)       - root certificate store for Android/Termux
 ├── libc 0.2             (MIT)              - system calls
 ├── url 2.5              (MIT)              - URL parsing
-├── tree-sitter 0.26     (MIT)              - AST parsing with WASM grammars
+├── tree-sitter 0.26     (MIT)              - AST parsing with native grammars
+├── rhai 1               (MIT)              - scripting engine for dynamic extensions
+├── unicode-width 0.2    (MIT)              - Unicode width for terminal layout
+├── unicode-segmentation 1 (MIT)            - Unicode segmentation
 └── tempfile 3           (MIT/Apache 2.0)   - dev-only, temp files for tests
 ```
 
@@ -1239,7 +1244,8 @@ Key dependency changes:
 - `edition = "2024"` (Rust 1.96.0+)
 - `yoagent` is a published crate at version 0.13.1
 - `fs2` 0.4 added for cross-platform file locking
-- `tree-sitter` 0.26 with `wasm` feature for AST tools
+- `tree-sitter` 0.26 with native grammars (replaced WASM grammars via wasmtime)
+- `rhai` 1 added for dynamic scripting extension support
 
 ---
 
@@ -1254,7 +1260,13 @@ bindings. Hot reload via file watcher (notify 7).
 ### User extensions (compile-time)
 
 Already possible today — implement the `Extension` trait and register in
-`main.rs` → `cli/run.rs`. No dynamic loading yet.
+`main.rs` → `cli/run.rs`.
+
+### Rhai scripting (done)
+
+Rhai-based dynamic extensions are implemented (`src/extensions/script/`).
+See [Scripting extension](#scripting-extension-srcextensionsscript--2-modules-%E2%9C%85-implemented)
+for details.
 
 ---
 

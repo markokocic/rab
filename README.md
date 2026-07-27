@@ -36,6 +36,8 @@ command — see [Generating models](#-generating-models) below.
   `/compact`, `/export`, `/import`, etc.).
 - **Extension system** — uniform Extension trait for built-in tools and user extensions.
   Hook system for before/after tool call interception.
+- **Rhai scripting** — dynamic extensions via Rhai scripts in `.rhai` files.
+  Tools, commands, hooks, and skills definable in plain script.
 - **OAuth** — Device code flow (RFC 8628) for headless authentication. GitHub Copilot OAuth
   with auto-model-fetch.
 - **Configurable** — JSON settings with deep merge (global + project-local overrides),
@@ -145,6 +147,7 @@ Key settings:
 │   ├── APPEND_SYSTEM.md        # Appended system prompt
 │   ├── AGENTS.md               # Global context file
 │   ├── mcp.json                # MCP server configuration
+│   ├── extensions/             # Rhai script plugins (.rhai or dirs with main.rhai)
 │   └── prompts/                # Prompt templates (.md files)
 ├── keybindings.json            # Custom keybindings
 ├── skills/                     # Agent skills (SKILL.md files)
@@ -160,12 +163,13 @@ Key settings:
 rab is a two-crate workspace:
 
 - **`rab-agent`** (`src/`) — Core agent logic, CLI, TUI, built-in tools, extensions,
-  provider layer, settings, auth. ~52K lines.
+  provider layer, settings, auth. ~43.6K lines.
 - **`rab-tui`** (`tui/`) — Reusable terminal UI framework (components, editor,
-  markdown rendering, image display, themes). ~5.6K lines.
+  markdown rendering, image display, themes). ~15.3K lines.
 
 Key dependencies: [yoagent](https://crates.io/crates/yoagent) 0.13.1 (agent loop, types,
-providers), crossterm 0.29 (TUI), tokio (async), tree-sitter 0.26 (AST tools).
+providers), crossterm 0.29 (TUI), tokio (async), tree-sitter 0.26 (AST tools),
+rhai 1 (scripting).
 
 See [arch.md](arch.md) for the full architecture documentation.
 
