@@ -3,17 +3,44 @@
 //! Scripts export `fn on_load()` which constructs and returns a
 //! `RhaiPluginExtension` — a real Rust `Extension` impl. Rust
 //! downcasts it and uses it directly.
+//!
+//! Tools can be created with a `Tool` constructor and an inline execute
+//! function, analogous to how `Extension` works:
+//!
+//! ```rhai
+//! fn on_load() {
+//!     let ext = Extension("test-ext");
+//!     let tool = Tool("greet", "Greets", #{name: "str"});
+//!     tool.execute = |a| `Hi ${a.name}!`;
+//!     ext.add_tool(tool);
+//!     ext
+//! }
+//! ```
 
 use std::borrow::Cow;
 use std::path::Path;
 use std::sync::Arc;
 
-use rhai::{AST, Dynamic, Engine, Scope};
+use rhai::{AST, Dynamic, Engine, FnPtr, Scope};
 
 use crate::extension::{
     CommandHandler, CommandResult, Extension, ExtensionDefault, ToolDefinition,
 };
 use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
+
+// ═══════════════════════════════════════════════════════════════
+// RhaiToolDef — Tool builder object creatable from Rhai scripts
+// ═══════════════════════════════════════════════════════════════
+
+/// A tool definition built by the Rhai script via `Tool(name, desc, schema)`.
+/// The script sets `.execute = fn(args) { ... }` to attach the handler.
+#[derive(Clone)]
+pub struct RhaiToolDef {
+    pub name: String,
+    pub description: String,
+    pub schema_json: serde_json::Value,
+    pub handler_fn: Option<FnPtr>,
+}
 
 // ═══════════════════════════════════════════════════════════════
 // RhaiPluginExtension — a real Extension, created by the script
@@ -32,7 +59,10 @@ struct ToolEntry {
     name: String,
     description: String,
     schema_json: serde_json::Value,
+    /// Handler function name (string-based, for backward compat).
     handler_fn: String,
+    /// Handler function pointer — set when script uses `tool.execute = fn(..)`.
+    handler_fn_ptr: Option<FnPtr>,
 }
 
 #[derive(Clone)]
@@ -60,6 +90,7 @@ impl RhaiPluginExtension {
         }
     }
 
+    /// Add a tool by component parts (string-based handler name).
     pub fn add_tool(&mut self, name: &str, desc: &str, schema: Dynamic, handler: &str) {
         let schema_json = crate::extensions::script::rhai_dynamic_to_json(&schema);
         self.tools_data.push(ToolEntry {
@@ -67,6 +98,18 @@ impl RhaiPluginExtension {
             description: desc.to_string(),
             schema_json,
             handler_fn: handler.to_string(),
+            handler_fn_ptr: None,
+        });
+    }
+
+    /// Add a tool from a `RhaiToolDef` object (inline execute function).
+    pub fn add_tool_def(&mut self, tool: RhaiToolDef) {
+        self.tools_data.push(ToolEntry {
+            name: tool.name,
+            description: tool.description,
+            schema_json: tool.schema_json,
+            handler_fn: String::new(),
+            handler_fn_ptr: tool.handler_fn,
         });
     }
 
@@ -105,6 +148,7 @@ impl Extension for RhaiPluginExtension {
                     description: t.description.clone(),
                     schema: t.schema_json.clone(),
                     handler_fn: t.handler_fn.clone(),
+                    handler_fn_ptr: t.handler_fn_ptr.clone(),
                     inner: inner.clone(),
                 }),
                 snippet: "",
@@ -141,7 +185,10 @@ struct ScriptTool {
     name: String,
     description: String,
     schema: serde_json::Value,
+    /// Fallback handler function name (string-based).
     handler_fn: String,
+    /// Direct function pointer set during on_load via tool.execute = fn(..).
+    handler_fn_ptr: Option<FnPtr>,
     inner: Arc<EngineAst>,
 }
 
@@ -167,14 +214,25 @@ impl AgentTool for ScriptTool {
     ) -> Result<ToolResult, ToolError> {
         let inner = self.inner.clone();
         let fn_name = self.handler_fn.clone();
+        let fn_ptr = self.handler_fn_ptr.clone();
 
         let result = tokio::task::spawn_blocking(move || {
             let args_dynamic =
                 rhai::serde::to_dynamic(&params).map_err(|e| format!("arg conversion: {e}"))?;
-            let result = inner
-                .engine
-                .call_fn::<Dynamic>(&mut Scope::new(), &inner.ast, &fn_name, (args_dynamic,))
-                .map_err(|e| format!("plugin error: {e}"))?;
+
+            let result = if let Some(fn_ptr) = fn_ptr {
+                // Call the function pointer captured during on_load
+                fn_ptr
+                    .call::<Dynamic>(&inner.engine, &inner.ast, (args_dynamic,))
+                    .map_err(|e| format!("plugin error: {e}"))?
+            } else {
+                // Fallback: call by name string
+                inner
+                    .engine
+                    .call_fn::<Dynamic>(&mut Scope::new(), &inner.ast, &fn_name, (args_dynamic,))
+                    .map_err(|e| format!("plugin error: {e}"))?
+            };
+
             result.into_string().map_err(|_| "not a string".into())
         })
         .await
@@ -257,15 +315,41 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Rhai API registration — Extension and its methods
+// Rhai API registration — Extension, Tool, and their methods
 // ═══════════════════════════════════════════════════════════════
 
 fn register_api(engine: &mut Engine) {
     engine.register_type::<RhaiPluginExtension>();
+    engine.register_type::<RhaiToolDef>();
 
+    // --- Extension ---
     engine.register_fn("Extension", RhaiPluginExtension::new);
+    // add_tool overload: string-based handler name (backward compat)
     engine.register_fn("add_tool", RhaiPluginExtension::add_tool);
+    // add_tool overload: Tool object with inline execute function
+    engine.register_fn("add_tool", RhaiPluginExtension::add_tool_def);
     engine.register_fn("add_command", RhaiPluginExtension::add_command);
+
+    // --- Tool ---
+    engine.register_fn(
+        "Tool",
+        |name: &str, desc: &str, schema: Dynamic| -> RhaiToolDef {
+            let schema_json = crate::extensions::script::rhai_dynamic_to_json(&schema);
+            RhaiToolDef {
+                name: name.to_string(),
+                description: desc.to_string(),
+                schema_json,
+                handler_fn: None,
+            }
+        },
+    );
+
+    // tool.execute = fn(args) { ... }
+    engine.register_set("execute", |tool: &mut RhaiToolDef, handler: Dynamic| {
+        if let Some(fn_ptr) = handler.try_cast::<FnPtr>() {
+            tool.handler_fn = Some(fn_ptr);
+        }
+    });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -311,6 +395,35 @@ mod tests {
         let cmds = ext.commands();
         assert_eq!(cmds.len(), 1);
         assert_eq!(cmds[0].name, "hello");
+
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn test_tool_constructor_with_inline_fn() {
+        let d = std::env::temp_dir().join("rab_rhai_tool");
+        fs::create_dir_all(&d).ok();
+        let p = d.join("tool.rhai");
+        fs::write(
+            &p,
+            r#"
+                fn on_load() {
+                    let ext = Extension("test-ext");
+                    let tool = Tool("greet", "Greets", #{name: "str"});
+                    tool.execute = |a| `Hi ${a.name}!`;
+                    ext.add_tool(tool);
+                    ext
+                }
+            "#,
+        )
+        .unwrap();
+
+        let ext = load_plugin(&p).unwrap();
+        assert_eq!(ext.name(), "test-ext");
+
+        let tools = ext.tools();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].name(), "greet");
 
         fs::remove_dir_all(&d).ok();
     }
