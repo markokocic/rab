@@ -4,8 +4,8 @@ A lightweight, extensible Rust coding agent inspired by [pi-coding-agent](https:
 rab delegates the core agent loop, types, and provider abstraction to the **yoagent** crate
 (MIT, published crate 0.13.1), providing the session layer, TUI, built-in tools, slash commands,
 file search tools (grep/find/ls), file mutation queue, lifecycle management, a **custom provider
-layer** with a model registry and rich OpenAI-compatible streaming support, and a full **tree-sitter**
-extension for AST-aware code analysis.
+layer** with a model registry and rich OpenAI-compatible streaming support, a **tree-sitter**
+extension for AST-aware code analysis, and a **Rhai scripting** extension for dynamic plugins.
 
 The project is a **Cargo workspace** with two crates:
 
@@ -331,6 +331,9 @@ The project is a **Cargo workspace** with two crates:
   as the sole dynamic extension language.
 
 - **One extension mechanism** — built-in tools and user extensions use the same
+  `Extension` trait. No separate tool registration path. All tools, commands,
+  renderers, and skills go through `Extension`. Extensions have a `default_state()`
+  (Builtin/Enabled/Disabled) and can be toggled via `/extensions` at runtime.
 
 - **ToolDefinition wraps every tool** — each `AgentTool` is wrapped in a
   `ToolDefinition` that carries prompt snippet metadata, guidelines, argument
@@ -1130,6 +1133,39 @@ Clojure, Dart, Elixir, Kotlin, Lua, PHP, Ruby, and more.
 
 ---
 
+## Scripting extension (`src/extensions/script/`) — 2 modules ✅ IMPLEMENTED
+
+| Module | Description |
+|--------|-------------|
+| `mod.rs` | Plugin discovery + `load_script_extensions()`, Rhai Dynamic → JSON conversion |
+| `rhai.rs` | Rhai engine with `Tool`, `Command`, `Hook`, `Skill` builder objects |
+
+Rhai scripts export `fn on_load()` which constructs and returns an `Extension`
+object with inline functions:
+
+```rhai
+fn on_load() {
+    let ext = Extension("test-ext");
+    let tool = Tool("greet", "Greets", #{name: "str"});
+    tool.execute = |a| `Hi ${a.name}!`;
+    ext.add_tool(tool);
+    let cmd = Command("hello", "Says hi");
+    cmd.execute = |args| `Hello ${args}`;
+    ext.add_command(cmd);
+    let hook = Hook("write");
+    hook.before = |args| { #{ block: true, reason: "nope" } };
+    ext.add_hook(hook);
+    ext.add_skill(Skill("my-skill", "Does something"));
+    ext
+}
+```
+
+Scripts are discovered from `~/.rab/agent/extensions/` (global) and
+`.rab/extensions/` (project-local). Supports single `.rhai` files or
+directories containing `main.rhai` (for multi-file namespaced plugins).
+
+---
+
 ## Storage layout (`~/.rab/`)
 
 ```
@@ -1265,7 +1301,7 @@ Already possible today — implement the `Extension` trait and register in
 ### Rhai scripting (done)
 
 Rhai-based dynamic extensions are implemented (`src/extensions/script/`).
-See [Scripting extension](#scripting-extension-srcextensionsscript--2-modules-%E2%9C%85-implemented)
+See [Scripting extension](#scripting-extension-srcextensionsscript--2-modules--implemented)
 for details.
 
 ---
