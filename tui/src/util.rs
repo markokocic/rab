@@ -52,22 +52,25 @@ fn grapheme_width(grapheme: &str) -> usize {
             return 0;
         }
 
-        // Emoji width (most emoji are width 2)
+        // Use unicode-width for standard characters first.
+        // This must come before the emoji heuristic because unicode-width knows
+        // the correct East Asian Width for non-emoji symbols like ✓ (U+2713)
+        // which the broad emoji ranges would incorrectly classify as width 2.
+        if let Some(w) = c.width()
+            && w > 0
+        {
+            return w;
+        }
+
+        // Emoji width (most emoji are width 2) — fallback for characters
+        // where unicode-width doesn't have a defined width.
         if could_be_emoji(grapheme) {
             return 2;
         }
 
         // Regional indicator symbols (U+1F1E6..U+1F1FF) are often wide
-        let _cp = c as u32;
         if (0x1f1e6..=0x1f1ff).contains(&(c as u32)) {
             return 2;
-        }
-
-        // Use unicode-width for standard characters
-        if let Some(w) = c.width()
-            && w > 0
-        {
-            return w;
         }
 
         // Check trailing characters for halfwidth/fullwidth forms
