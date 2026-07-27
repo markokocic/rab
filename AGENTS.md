@@ -1,5 +1,6 @@
 # rab-specific guidelines
-- run `cargo fmt && cargo check && cargo clippy` after every code change - all three must pass clean with zero warnings
+- run `cargo fmt && cargo check` after every code change - both must pass clean with zero warnings
+- run `cargo clippy` before submitting or finalizing — must pass clean with zero warnings
 - reference pi source code in `~/src/cvstree/pi/` for inspiration
 - reference yoagent source code in `~/src/cvstree/yoagent/` for reference
 - yoagent is a 3rd party library. Never modify it
@@ -8,4 +9,4 @@
 - agent specific ui components in `src/agent/ui`
 - UI should use reusable components from `src/tui/` where possible
 - use crossterm and terminal directly only in `src/tui/`
-- use latest stable version of all dependencies
+- use latest stable version of all dependencies — check crates.io before adding or bumping
