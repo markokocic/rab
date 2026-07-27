@@ -323,6 +323,8 @@ impl Extension for McpExtension {
         // Clear tool cache so it's lazily re-fetched on next access
         if let Ok(mut cache) = self.tool_cache.try_lock() {
             cache.clear();
+        } else {
+            eprintln!("MCP: tool_cache lock contended during reload, cache not cleared");
         }
 
         // Sync the server manager with the new config.
@@ -340,6 +342,8 @@ impl Extension for McpExtension {
                 let config_hash = config::compute_server_config_hash(entry);
                 manager.register(name, entry.clone(), config_hash);
             }
+        } else {
+            eprintln!("MCP: manager lock contended during reload, server list not synced");
         }
     }
 }

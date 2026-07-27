@@ -167,46 +167,7 @@ pub fn build_builtin_extension(
     builtin_ext.with_bash_options(bash_options)
 }
 
-/// Rebuild all extensions synchronously for /reload.
-pub fn rebuild_extensions(
-    cwd: &std::path::Path,
-    agent_dir: &std::path::Path,
-    settings: &Settings,
-    available_models: &[String],
-    provider_models: &[(String, String)],
-) -> Vec<Box<dyn Extension>> {
-    let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
-
-    // Builtin extension (always at front)
-    let builtin_ext = build_builtin_extension(cwd, available_models, provider_models, settings);
-    extensions.push(Box::new(builtin_ext));
-
-    let file_search_ext =
-        crate::extensions::file_search::FileSearchExtension::new(cwd.to_path_buf());
-    extensions.push(Box::new(file_search_ext));
-
-    let mcp_ext = crate::extensions::mcp::McpExtension::from_cwd(cwd);
-    // Block on async cache restore and bootstrap (we're in a tokio context)
-    let handle = tokio::runtime::Handle::current();
-    handle.block_on(mcp_ext.restore_cache());
-    handle.block_on(mcp_ext.bootstrap_direct_tools());
-    extensions.push(Box::new(mcp_ext));
-
-    // Tree-sitter extension (native crate grammars, enabled by default).
-    #[cfg(feature = "tree-sitter")]
-    {
-        let ts_ext = crate::extensions::tree_sitter::TreeSitterExtension::new();
-        extensions.push(Box::new(ts_ext));
-    }
-
-    // Script extensions
-    for ext in crate::extensions::script::load_script_extensions(agent_dir, cwd) {
-        extensions.push(ext);
-    }
-
-    extensions
-}
-
+/// Build all non-builtin extensions (async, used at initial startup).
 pub async fn build_extensions(
     cwd: &std::path::Path,
     agent_dir: &std::path::Path,
@@ -229,8 +190,34 @@ pub async fn build_extensions(
         extensions.push(Box::new(ts_ext));
     }
 
-    // Rhai script plugins
+    // Script extensions
     for ext in crate::extensions::script::load_script_extensions(agent_dir, cwd) {
+        extensions.push(ext);
+    }
+
+    extensions
+}
+
+/// Rebuild all extensions synchronously for /reload.
+///
+/// Includes the builtin extension at position 0. Delegates to
+/// [`build_extensions`] for all non-builtin extensions via `block_on`.
+pub fn rebuild_extensions(
+    cwd: &std::path::Path,
+    agent_dir: &std::path::Path,
+    settings: &Settings,
+    available_models: &[String],
+    provider_models: &[(String, String)],
+) -> Vec<Box<dyn Extension>> {
+    let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
+
+    // Builtin extension (always at front)
+    let builtin_ext = build_builtin_extension(cwd, available_models, provider_models, settings);
+    extensions.push(Box::new(builtin_ext));
+
+    // Delegate to the async builder for all other extensions.
+    let handle = tokio::runtime::Handle::current();
+    for ext in handle.block_on(build_extensions(cwd, agent_dir)) {
         extensions.push(ext);
     }
 
