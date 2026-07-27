@@ -242,8 +242,12 @@ impl Screen {
             return Ok(cursor_pos);
         }
 
-        // Width/height changes need a full redraw
-        if width_changed || height_changed {
+        // Width changes need a full redraw (text reflows at new width).
+        // Height-only changes are handled by the differential render:
+        // the content lines are unchanged and only the terminal padding
+        // (empty lines at the bottom) grows or shrinks, which the diff
+        // path handles without clearing the screen / scrolling to top.
+        if width_changed {
             self.full_render(&new_lines, writer, true, width_usize, height_usize)?;
             return Ok(cursor_pos);
         }
