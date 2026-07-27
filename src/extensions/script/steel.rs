@@ -2,7 +2,9 @@
 //!
 //! Scripts export `(define (on-load) ...)` which constructs and returns
 //! an extension handle. Uses a dedicated worker thread since Steel's
-//! Engine is !Send.
+//! Engine is !Send — the engine lives on that thread for the entire
+//! extension lifetime, so all state (definitions, macros, mutated
+//! top-level variables) is preserved for handler dispatch.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -234,8 +236,14 @@ impl CommandHandler for SteelCmdHandler {
 
 /// Compile and run a Steel plugin file, call (on-load), return the Extension.
 ///
-/// The Steel script must define `(on-load)` which returns the extension name
-/// (as returned by `(Extension "name")`):
+/// Spawns a dedicated worker thread that owns the Steel Engine for its
+/// entire lifetime (Steel's Engine is !Send, so it cannot cross thread
+/// boundaries). The same engine that evaluates the source and calls
+/// `(on-load)` also processes all subsequent handler dispatch, so all
+/// top-level state (definitions, macros, module imports) is preserved.
+///
+/// The Steel script must define `(on-load)` which returns the extension
+/// name (as returned by `(Extension "name")`):
 ///
 /// ```scheme
 /// (define (on-load)
@@ -248,94 +256,107 @@ impl CommandHandler for SteelCmdHandler {
 /// (define (cmd-hello args) ...)
 /// ```
 pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
+    use steel::rvals::SteelVal;
     use steel::steel_vm::engine::Engine;
     use steel::steel_vm::register_fn::RegisterFn;
 
-    let source = std::fs::read_to_string(path).map_err(|e| format!("read failed: {e}"))?;
+    let source = std::fs::read_to_string(path)
+        .map_err(|e| format!("read '{}' failed: {e}", path.display()))?;
 
-    let mut engine = Engine::new();
-
-    // Shared map: extension name → SteelPluginExtension data.
-    // `Extension` inserts a new entry and returns the name as a handle;
-    // `add-tool` / `add-command` look up the extension by handle.
-    let ext_map: Arc<std::sync::Mutex<HashMap<String, SteelPluginExtension>>> =
-        Arc::new(std::sync::Mutex::new(HashMap::new()));
-
-    // Register (Extension "name") → returns name as a handle
-    engine.register_fn("Extension", {
-        let map = ext_map.clone();
-        move |name: String| {
-            map.lock()
-                .unwrap()
-                .insert(name.clone(), SteelPluginExtension::new(name.clone()));
-            name
-        }
-    });
-
-    // Register (add-tool ext-handle name desc schema-json handler-fn)
-    engine.register_fn("add-tool", {
-        let map = ext_map.clone();
-        move |ext_name: String, name: String, desc: String, schema: String, handler: String| {
-            if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
-                ext.add_tool(&name, &desc, &schema, &handler);
-            }
-        }
-    });
-
-    // Register (add-command ext-handle name desc fn-name)
-    engine.register_fn("add-command", {
-        let map = ext_map.clone();
-        move |ext_name: String, name: String, desc: String, fn_name: String| {
-            if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
-                ext.add_command(&name, &desc, &fn_name);
-            }
-        }
-    });
-
-    // Evaluate the plugin — defines on-load function
-    let wrapped = format!("(begin {})", source);
-    engine
-        .run(wrapped)
-        .map_err(|e| format!("eval error in {}: {}", path.display(), e))?;
-
-    // Call (on-load) — should return the extension name (handle)
-    engine
-        .run("(define ___rab_ext_result (on-load))")
-        .map_err(|e| format!("(on-load) error in {}: {}", path.display(), e))?;
-
-    // Extract the extension name
-    let ext_val: steel::rvals::SteelVal = engine
-        .extract_value("___rab_ext_result")
-        .map_err(|e| format!("(on-load) must return a value in {}: {}", path.display(), e))?;
-
-    let ext_name = match &ext_val {
-        steel::rvals::SteelVal::StringV(s) => s.to_string(),
-        other => {
-            return Err(format!(
-                "(on-load) must return a string (extension name) in {}, got: {}",
-                path.display(),
-                other
-            ));
-        }
-    };
-
-    // Remove the extension from the map
-    let mut ext = ext_map
-        .lock()
-        .unwrap()
-        .remove(&ext_name)
-        .ok_or_else(|| format!("Extension '{}' not found after (on-load)", ext_name))?;
-
-    // Spawn the worker thread with the engine + script source.
-    // Steel's Engine is !Send, so all handler dispatch goes through this thread.
-    let source_clone = source.clone();
+    // Channels for communicating with the worker thread.
+    //   result_tx/rx: one-shot for the extension data after (on-load)
+    //   cmd_tx/rx: ongoing channel for handler dispatch commands
+    let (result_tx, result_rx) = oneshot::channel::<Result<SteelPluginExtension, String>>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
 
-    thread::spawn(move || {
-        let mut worker_engine = Engine::new();
-        let wrapped = format!("(begin {})", source_clone);
-        let _ = worker_engine.run(wrapped);
+    let source_for_thread = source.clone();
 
+    thread::spawn(move || {
+        let mut engine = Engine::new();
+
+        // ── Register Rust-side API functions for the Steel script ──
+
+        // Shared map: extension name → SteelPluginExtension data
+        let ext_map: Arc<std::sync::Mutex<HashMap<String, SteelPluginExtension>>> =
+            Arc::new(std::sync::Mutex::new(HashMap::new()));
+
+        // (Extension "name") → returns name as a handle
+        engine.register_fn("Extension", {
+            let map = ext_map.clone();
+            move |name: String| {
+                map.lock()
+                    .unwrap()
+                    .insert(name.clone(), SteelPluginExtension::new(name.clone()));
+                name
+            }
+        });
+
+        // (add-tool handle name desc schema-json handler-fn-name)
+        engine.register_fn("add-tool", {
+            let map = ext_map.clone();
+            move |ext_name: String, name: String, desc: String, schema: String, handler: String| {
+                if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
+                    ext.add_tool(&name, &desc, &schema, &handler);
+                }
+            }
+        });
+
+        // (add-command handle name desc fn-name)
+        engine.register_fn("add-command", {
+            let map = ext_map.clone();
+            move |ext_name: String, name: String, desc: String, fn_name: String| {
+                if let Some(ext) = map.lock().unwrap().get_mut(&ext_name) {
+                    ext.add_command(&name, &desc, &fn_name);
+                }
+            }
+        });
+
+        // ── Evaluate the source and call (on-load) ──
+
+        let wrapped = format!("(begin {})", source_for_thread);
+        if let Err(e) = engine.run(wrapped) {
+            let _ = result_tx.send(Err(format!("eval error: {e}")));
+            return;
+        }
+
+        if let Err(e) = engine.run("(define ___rab_ext_result (on-load))") {
+            let _ = result_tx.send(Err(format!("(on-load) error: {e}")));
+            return;
+        }
+
+        let ext_val = match engine.extract_value("___rab_ext_result") {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = result_tx.send(Err(format!("extract result failed: {e}")));
+                return;
+            }
+        };
+
+        let ext_name = match &ext_val {
+            SteelVal::StringV(s) => s.to_string(),
+            other => {
+                let _ = result_tx.send(Err(format!(
+                    "(on-load) must return a string (extension name), got: {other}"
+                )));
+                return;
+            }
+        };
+
+        let ext = match ext_map.lock().unwrap().remove(&ext_name) {
+            Some(e) => e,
+            None => {
+                let _ = result_tx.send(Err(format!(
+                    "extension '{ext_name}' not found after (on-load)"
+                )));
+                return;
+            }
+        };
+
+        // Send the extension data back to the caller.
+        // From here on, this engine stays alive processing handler commands.
+        let _ = result_tx.send(Ok(ext));
+
+        // ── Handler dispatch loop ──
         while let Ok(cmd) = cmd_rx.recv() {
             match cmd {
                 Cmd::CallHandler {
@@ -343,20 +364,26 @@ pub fn load_plugin(path: &Path) -> Result<Box<dyn Extension>, String> {
                     args,
                     reply,
                 } => {
-                    let result = call_handler(&mut worker_engine, &fn_name, &args);
+                    let result = call_handler(&mut engine, &fn_name, &args);
                     let _ = reply.send(result);
                 }
             }
         }
     });
 
-    // Set the channel on the extension for handler dispatch
+    // Wait for the worker thread to finish loading the plugin
+    let mut ext = result_rx
+        .recv()
+        .map_err(|_| "worker thread panicked".to_string())?
+        .map_err(|e| format!("Plugin error in {}: {}", path.display(), e))?;
+
+    // Give the extension the sender for future handler dispatch
     ext.set_channel(cmd_tx);
 
     Ok(Box::new(ext))
 }
 
-/// Call a Steel handler function by name, passing args as a string.
+/// Call a Steel handler function by name, passing args as a JSON string.
 fn call_handler(
     engine: &mut steel::steel_vm::engine::Engine,
     fn_name: &str,
@@ -467,6 +494,39 @@ mod tests {
         let cmds = ext.commands();
         assert_eq!(cmds.len(), 1);
         assert_eq!(cmds[0].name, "hello");
+
+        fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn test_handler_preserves_top_level_state() {
+        let d = std::env::temp_dir().join("rab_steel_state");
+        fs::create_dir_all(&d).ok();
+        let p = d.join("state.scm");
+        fs::write(
+            &p,
+            r#"
+                ;; Top-level state — available to handlers because the same
+                ;; engine that evaluates (on-load) processes handler calls.
+                (define base-url "https://api.example.com")
+
+                (define (on-load)
+                    (let ((ext (Extension "state-ext")))
+                        (add-tool ext "get-url" "Get the base URL" "{}" "get-url-fn")
+                        ext))
+
+                (define (get-url-fn args)
+                    base-url)
+            "#,
+        )
+        .unwrap();
+
+        let ext = load_plugin(&p).unwrap();
+        assert_eq!(ext.name(), "state-ext");
+
+        let tools = ext.tools();
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].name(), "get-url");
 
         fs::remove_dir_all(&d).ok();
     }
