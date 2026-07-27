@@ -1,12 +1,9 @@
-//! Script plugin loader — Rhai (always) and Steel (opt-in via `steel` feature).
+//! Script plugin loader — Rhai.
 //!
 //! Discovers scripts in `agent_dir/extensions/` and `cwd/.rab/extensions/`,
 //! calls each plugin's `on_load()` and returns the individual `Extension` objects.
 
 pub(crate) mod rhai;
-
-#[cfg(feature = "steel")]
-pub(crate) mod steel;
 
 use std::path::{Path, PathBuf};
 
@@ -16,16 +13,9 @@ use crate::extension::Extension;
 // Plugin discovery — pi-compatible
 // ═══════════════════════════════════════════════════════════════
 
-enum EngineKind {
-    Rhai,
-    #[cfg(feature = "steel")]
-    Steel,
-}
-
 struct PluginSource {
     _name: String,
     files: Vec<PathBuf>,
-    kind: EngineKind,
 }
 
 fn discover_in_dir(dir: &Path) -> Vec<PluginSource> {
@@ -39,59 +29,38 @@ fn discover_in_dir(dir: &Path) -> Vec<PluginSource> {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_file() {
-            if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                let kind = match ext {
-                    "rhai" => Some(EngineKind::Rhai),
-                    "scm" | "scheme" => {
-                        #[cfg(feature = "steel")]
-                        {
-                            Some(EngineKind::Steel)
-                        }
-                        #[cfg(not(feature = "steel"))]
-                        {
-                            None
-                        }
-                    }
-                    _ => None,
-                };
-                if let (Some(kind), Some(stem)) = (kind, path.file_stem().and_then(|s| s.to_str()))
-                {
-                    sources.push(PluginSource {
-                        _name: stem.to_string(),
-                        files: vec![path],
-                        kind,
-                    });
-                }
+            if let Some(ext) = path.extension().and_then(|e| e.to_str())
+                && ext == "rhai"
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            {
+                sources.push(PluginSource {
+                    _name: stem.to_string(),
+                    files: vec![path],
+                });
             }
             continue;
         }
         if path.is_dir() {
-            for (ext, kind) in [
-                ("rhai", EngineKind::Rhai),
-                #[cfg(feature = "steel")]
-                ("scm", EngineKind::Steel),
-            ] {
-                let index = path.join(format!("index.{}", ext));
-                if !index.exists() {
-                    continue;
-                }
-                let mut files: Vec<PathBuf> = Vec::new();
-                if let Ok(sub) = std::fs::read_dir(&path) {
-                    for s in sub.flatten() {
-                        let sp = s.path();
-                        if sp.is_file() && sp.extension().is_some_and(|e| e == ext) {
-                            files.push(sp);
-                        }
+            let ext = "rhai";
+            let index = path.join("index.rhai");
+            if !index.exists() {
+                continue;
+            }
+            let mut files: Vec<PathBuf> = Vec::new();
+            if let Ok(sub) = std::fs::read_dir(&path) {
+                for s in sub.flatten() {
+                    let sp = s.path();
+                    if sp.is_file() && sp.extension().is_some_and(|e| e == ext) {
+                        files.push(sp);
                     }
                 }
-                files.sort();
-                if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-                    sources.push(PluginSource {
-                        _name: name.to_string(),
-                        files,
-                        kind,
-                    });
-                }
+            }
+            files.sort();
+            if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
+                sources.push(PluginSource {
+                    _name: name.to_string(),
+                    files,
+                });
             }
         }
     }
@@ -114,7 +83,7 @@ fn discover_all(agent_dir: &Path, cwd: &Path) -> Vec<PluginSource> {
 // Script loader — loads extensions from script plugins
 // ═══════════════════════════════════════════════════════════════
 
-/// Load extensions from all script plugins (Rhai and/or Steel).
+/// Load extensions from all Rhai script plugins.
 ///
 /// Each plugin's `on_load()` returns a `Box<dyn Extension>`.
 /// Returns all successfully loaded extensions.
@@ -123,29 +92,13 @@ pub fn load_script_extensions(agent_dir: &Path, cwd: &Path) -> Vec<Box<dyn Exten
     let mut extensions: Vec<Box<dyn Extension>> = Vec::new();
 
     for src in sources {
-        match src.kind {
-            EngineKind::Rhai => {
-                // Multi-file namespaces: load all files, call on_load on the first/index file
-                let first = match src.files.first() {
-                    Some(f) => f.clone(),
-                    None => continue,
-                };
-                match rhai::load_plugin(&first) {
-                    Ok(ext) => extensions.push(ext),
-                    Err(e) => eprintln!("Plugin error: {e}"),
-                }
-            }
-            #[cfg(feature = "steel")]
-            EngineKind::Steel => {
-                let first = match src.files.first() {
-                    Some(f) => f.clone(),
-                    None => continue,
-                };
-                match steel::load_plugin(&first) {
-                    Ok(ext) => extensions.push(ext),
-                    Err(e) => eprintln!("Steel plugin error: {e}"),
-                }
-            }
+        let first = match src.files.first() {
+            Some(f) => f.clone(),
+            None => continue,
+        };
+        match rhai::load_plugin(&first) {
+            Ok(ext) => extensions.push(ext),
+            Err(e) => eprintln!("Plugin error: {e}"),
         }
     }
 

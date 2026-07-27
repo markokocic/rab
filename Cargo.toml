@@ -26,9 +26,7 @@ path = "src/main.rs"
 tempfile = "3"
 
 [features]
-default = ["tree-sitter", "steel"]
-# Steel scripting engine — requires a dedicated background thread (like dirge/Janet)
-steel = ["dep:steel-core"]
+default = ["tree-sitter"]
 tree-sitter = [
   "dep:tree-sitter",
   "dep:tree-sitter-rust",
@@ -104,5 +102,5 @@ tree-sitter-swift = { version = "0.7", optional = true }
 tree-sitter-dart = { version = "0.2", optional = true }
 tree-sitter-kotlin-ng = { version = "1.1", optional = true }
 tree-sitter-clojure-orchard = { version = "0.2", optional = true }
-steel-core = { version = "0.8.2", optional = true }
+
 
