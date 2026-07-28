@@ -260,11 +260,8 @@ pub fn handle_input(app: &mut App, tui: &mut TUI, term: &mut ProcessTerminal, ke
             handle_follow_up(app, text);
         }
         InputAction::Dequeue => {
-            if let Some(msg) = app.pending_submit.take() {
-                app.editor.borrow_mut().editor.set_text(&msg);
-                app.status_text = Some("Queued message restored to editor".into());
-            } else {
-                app.status_text = Some("No queued message".into());
+            if handle_dequeue(app) {
+                // handled
             }
         }
         InputAction::CompactToggle => {
@@ -546,6 +543,54 @@ pub fn handle_follow_up(app: &mut App, text: String) {
     }
 
     submit_message(app, trimmed);
+}
+
+/// Handle Alt+Up: restore queued messages back to editor.
+/// Checks pending_submit first, then falls back to agent steering/follow-up queues
+/// and saved_queued_msgs.
+pub fn handle_dequeue(app: &mut App) -> bool {
+    // 1. Try pending_submit (regular queued message)
+    if let Some(msg) = app.pending_submit.take() {
+        app.pending_preloaded_msgs.take(); // discard preloaded queue, user wants to edit
+        app.editor.borrow_mut().editor.set_text(&msg);
+        app.status_text = Some("Queued message restored to editor".into());
+        return true;
+    }
+
+    // 2. Collect from agent queues and saved_queued_msgs
+    let mut parts: Vec<String> = Vec::new();
+
+    if let Some(ref agent) = app.agent {
+        for msg in agent.take_steering_queue() {
+            let text = crate::agent::types::message_text(&msg);
+            if !text.is_empty() {
+                parts.push(text);
+            }
+        }
+        for msg in agent.take_follow_up_queue() {
+            let text = crate::agent::types::message_text(&msg);
+            if !text.is_empty() {
+                parts.push(text);
+            }
+        }
+    }
+
+    for msg in app.saved_queued_msgs.drain(..) {
+        let text = crate::agent::types::message_text(&msg);
+        if !text.is_empty() {
+            parts.push(text);
+        }
+    }
+
+    if !parts.is_empty() {
+        let combined = parts.join("\n");
+        app.editor.borrow_mut().editor.set_text(&combined);
+        app.status_text = Some("Queued messages restored to editor".into());
+        return true;
+    }
+
+    app.status_text = Some("No queued message".into());
+    false
 }
 
 /// Interrupt streaming agent and restore queued messages to editor.
