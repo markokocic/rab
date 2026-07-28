@@ -524,7 +524,7 @@ pub fn handle_follow_up(app: &mut App, text: String) {
         return;
     }
 
-    if app.is_streaming && app.agent.as_ref().is_some_and(|a| a.is_streaming()) {
+    if app.is_streaming {
         let follow_msg = user_agent_message(&trimmed);
         if let Some(ref agent) = app.agent {
             agent.follow_up(follow_msg);
@@ -534,7 +534,6 @@ pub fn handle_follow_up(app: &mut App, text: String) {
     }
 
     if let Some(ref agent) = app.agent
-        && !agent.is_streaming()
         && (agent.steering_queue_len() > 0 || agent.follow_up_queue_len() > 0)
     {
         let mut msgs = agent.take_steering_queue();
@@ -546,9 +545,6 @@ pub fn handle_follow_up(app: &mut App, text: String) {
         return;
     }
 
-    if app.is_streaming {
-        app.is_streaming = false;
-    }
     submit_message(app, trimmed);
 }
 

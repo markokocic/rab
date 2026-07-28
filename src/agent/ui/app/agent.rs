@@ -36,19 +36,13 @@ pub fn submit_message(app: &mut App, message: String) {
     // If anything expanded (skill or template), submit the expanded content
     if expanded != after_skill || after_skill != trimmed {
         // Handle streaming for expanded content (same logic as below)
-        if app.is_streaming && app.agent.as_ref().is_some_and(|a| a.is_streaming()) {
+        if app.is_streaming {
             let steer_msg = super::user_agent_message(&expanded);
             if let Some(ref agent) = app.agent {
                 agent.steer(steer_msg);
                 app.status_text = Some("Skill/template steering message sent".into());
             }
             return;
-        }
-        if app.is_streaming {
-            // Stale streaming flag — reset
-            app.is_streaming = false;
-            app.working.stop();
-            app.footer.borrow_mut().set_streaming(false);
         }
         app.pending_submit = Some(expanded);
         return;
@@ -67,28 +61,16 @@ pub fn submit_message(app: &mut App, message: String) {
     }
 
     if app.is_streaming {
-        // When streaming, queue via steer(). The agent loop picks it up
-        // between tool calls or after the current assistant turn, then
-        // continues processing. Do NOT add to chat here — MessageStart
-        // handler adds it when the agent loop processes the queued message.
-        if app.agent.as_ref().is_some_and(|a| a.is_streaming()) {
-            let steer_msg = super::user_agent_message(&trimmed);
-            if let Some(ref agent) = app.agent {
-                agent.steer(steer_msg);
-                app.status_text = Some("Steering message sent — will be processed next".into());
-            }
-            // Reset overflow recovery for the steer'd message
-            if let Some(ref mut s) = app.session {
-                s.reset_overflow_recovery();
-            }
-            return; // Don't set pending_submit — agent loop handles this
-        } else {
-            // Stale streaming flag — agent task finished but is_streaming
-            // not reset. Fall through to normal submission path.
-            app.is_streaming = false;
-            app.working.stop();
-            app.footer.borrow_mut().set_streaming(false);
+        let steer_msg = super::user_agent_message(&trimmed);
+        if let Some(ref agent) = app.agent {
+            agent.steer(steer_msg);
+            app.status_text = Some("Steering message sent — will be processed next".into());
         }
+        // Reset overflow recovery for the steer'd message
+        if let Some(ref mut s) = app.session {
+            s.reset_overflow_recovery();
+        }
+        return; // Don't set pending_submit — agent loop handles this
     }
 
     // Pi-compatible: reset overflow recovery state at the start of each turn

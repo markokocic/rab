@@ -1110,14 +1110,12 @@ pub async fn run(config: AppConfig, session: AgentSession) -> anyhow::Result<()>
         }
 
         // Handle pending agent submission (async)
-        if !app.is_streaming {
-            let agent_ready = app.agent.as_ref().is_none_or(|a| !a.is_streaming());
-
-            if agent_ready && let Some(text) = app.pending_submit.take() {
-                let preloaded = app.pending_preloaded_msgs.take();
-                start_agent_loop(&mut app, text, preloaded).await;
-                dirty = true;
-            }
+        if !app.is_streaming
+            && let Some(text) = app.pending_submit.take()
+        {
+            let preloaded = app.pending_preloaded_msgs.take();
+            start_agent_loop(&mut app, text, preloaded).await;
+            dirty = true;
         }
 
         // Handle pending manual compaction (async)

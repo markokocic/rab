@@ -641,16 +641,18 @@ pub fn handle_command_result(app: &mut App, result: CommandResult) {
         CommandResult::FollowUp { text } => {
             if text.is_empty() {
                 app.status_text = Some("Usage: /follow-up <message>".into());
-            } else if app.is_streaming && app.agent.as_ref().is_some_and(|a| a.is_streaming()) {
-                let msg = super::user_agent_message(&text);
-                if let Some(ref agent) = app.agent {
-                    agent.follow_up(msg);
-                    app.status_text =
-                        Some("Message queued — will be sent after agent responds".into());
-                }
-            } else {
-                app.pending_submit = Some(text);
+                return;
             }
+
+            if app.is_streaming {
+                if let Some(ref agent) = app.agent {
+                    agent.follow_up(super::user_agent_message(&text));
+                }
+                app.status_text = Some("Message queued — will be sent after agent responds".into());
+                return;
+            }
+
+            app.pending_submit = Some(text);
         }
     }
 }
