@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ── Shared command execution ─────────────────────────────────────
 
@@ -223,7 +224,7 @@ struct GrepTool {
 }
 
 #[async_trait]
-impl yoagent::types::AgentTool for GrepTool {
+impl AgentTool for GrepTool {
     fn name(&self) -> &str {
         "grep"
     }
@@ -275,11 +276,11 @@ impl yoagent::types::AgentTool for GrepTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
-        let pattern = params["pattern"].as_str().ok_or_else(|| {
-            yoagent::types::ToolError::InvalidArgs("Missing 'pattern' argument".into())
-        })?;
+        ctx: ToolContext,
+    ) -> Result<ToolResult, ToolError> {
+        let pattern = params["pattern"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Missing 'pattern' argument".into()))?;
         let search_path = params["path"].as_str().unwrap_or(".");
         let search_owned = resolve_path(search_path, &self.cwd);
         let abs_search = &search_owned;
@@ -291,14 +292,14 @@ impl yoagent::types::AgentTool for GrepTool {
         let limit = params["limit"].as_u64().unwrap_or(GREP_DEFAULT_LIMIT);
 
         if !abs_search.exists() {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Path not found: {}",
                 abs_search.display()
             )));
         }
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         // Try ripgrep first, fall back to grep
@@ -331,11 +332,11 @@ impl yoagent::types::AgentTool for GrepTool {
         };
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
-        Ok(yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text { text: output }],
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
             details: serde_json::Value::Null,
         })
     }
@@ -354,7 +355,7 @@ async fn run_rg_with_ops(
     literal: bool,
     context: u64,
     limit: u64,
-) -> Result<String, yoagent::types::ToolError> {
+) -> Result<String, ToolError> {
     let mut cmd_parts: Vec<String> = vec![
         rg.to_string_lossy().to_string(),
         "--json".into(),
@@ -386,11 +387,11 @@ async fn run_rg_with_ops(
     let exec_output = ops
         .exec(&command, cwd)
         .await
-        .map_err(|e| yoagent::types::ToolError::Failed(format!("Failed to run rg: {}", e)))?;
+        .map_err(|e| ToolError::Failed(format!("Failed to run rg: {}", e)))?;
 
     let exit_code = exec_output.exit_code.unwrap_or(-1);
     if exit_code == 2 {
-        return Err(yoagent::types::ToolError::Failed(format!(
+        return Err(ToolError::Failed(format!(
             "ripgrep error: {}",
             exec_output.stderr.trim()
         )));
@@ -448,7 +449,7 @@ async fn run_grep_with_ops(
     literal: bool,
     context: u64,
     limit: u64,
-) -> Result<String, yoagent::types::ToolError> {
+) -> Result<String, ToolError> {
     let mut cmd_parts: Vec<String> = vec![
         "grep".into(),
         "--line-number".into(),
@@ -476,11 +477,11 @@ async fn run_grep_with_ops(
     let exec_output = ops
         .exec(&command, cwd)
         .await
-        .map_err(|e| yoagent::types::ToolError::Failed(format!("Failed to run grep: {}", e)))?;
+        .map_err(|e| ToolError::Failed(format!("Failed to run grep: {}", e)))?;
 
     let exit_code = exec_output.exit_code.unwrap_or(-1);
     if exit_code == 2 {
-        return Err(yoagent::types::ToolError::Failed(format!(
+        return Err(ToolError::Failed(format!(
             "grep error: {}",
             exec_output.stderr.trim()
         )));
@@ -511,7 +512,7 @@ struct FindTool {
 }
 
 #[async_trait]
-impl yoagent::types::AgentTool for FindTool {
+impl AgentTool for FindTool {
     fn name(&self) -> &str {
         "find"
     }
@@ -546,25 +547,25 @@ impl yoagent::types::AgentTool for FindTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
-        let pattern = params["pattern"].as_str().ok_or_else(|| {
-            yoagent::types::ToolError::InvalidArgs("Missing 'pattern' argument".into())
-        })?;
+        ctx: ToolContext,
+    ) -> Result<ToolResult, ToolError> {
+        let pattern = params["pattern"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Missing 'pattern' argument".into()))?;
         let search_path = params["path"].as_str().unwrap_or(".");
         let search_owned = resolve_path(search_path, &self.cwd);
         let abs_search = &search_owned;
         let limit = params["limit"].as_u64().unwrap_or(FIND_DEFAULT_LIMIT);
 
         if !abs_search.exists() {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Path not found: {}",
                 abs_search.display()
             )));
         }
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         let output = if let Some(fd_path) = which("fd") {
@@ -589,11 +590,11 @@ impl yoagent::types::AgentTool for FindTool {
         };
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
-        Ok(yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text { text: output }],
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
             details: serde_json::Value::Null,
         })
     }
@@ -606,7 +607,7 @@ async fn run_fd_with_ops(
     pattern: &str,
     search_path: &Path,
     limit: u64,
-) -> Result<String, yoagent::types::ToolError> {
+) -> Result<String, ToolError> {
     // Build effective pattern for fd
     let effective_pattern = if pattern.contains('/') {
         if !pattern.starts_with('/') && !pattern.starts_with("**/") && pattern != "**" {
@@ -639,11 +640,11 @@ async fn run_fd_with_ops(
     let exec_output = ops
         .exec(&command, cwd)
         .await
-        .map_err(|e| yoagent::types::ToolError::Failed(format!("Failed to run fd: {}", e)))?;
+        .map_err(|e| ToolError::Failed(format!("Failed to run fd: {}", e)))?;
 
     let exit_code = exec_output.exit_code.unwrap_or(-1);
     if exit_code != 0 && exit_code != 1 && exec_output.stdout.trim().is_empty() {
-        return Err(yoagent::types::ToolError::Failed(format!(
+        return Err(ToolError::Failed(format!(
             "fd error: {}",
             exec_output.stderr.trim()
         )));
@@ -683,7 +684,7 @@ async fn run_find_with_ops(
     pattern: &str,
     search_path: &Path,
     limit: u64,
-) -> Result<String, yoagent::types::ToolError> {
+) -> Result<String, ToolError> {
     let name_pattern = pattern.trim_start_matches("**/").trim_start_matches("*/");
 
     let cmd_parts: Vec<String> = vec![
@@ -703,11 +704,11 @@ async fn run_find_with_ops(
     let exec_output = ops
         .exec(&command, cwd)
         .await
-        .map_err(|e| yoagent::types::ToolError::Failed(format!("Failed to run find: {}", e)))?;
+        .map_err(|e| ToolError::Failed(format!("Failed to run find: {}", e)))?;
 
     let exit_code = exec_output.exit_code.unwrap_or(-1);
     if exit_code != 0 && exit_code != 1 {
-        return Err(yoagent::types::ToolError::Failed(format!(
+        return Err(ToolError::Failed(format!(
             "find error: {}",
             exec_output.stderr.trim()
         )));
@@ -752,7 +753,7 @@ struct LsTool {
 }
 
 #[async_trait]
-impl yoagent::types::AgentTool for LsTool {
+impl AgentTool for LsTool {
     fn name(&self) -> &str {
         "ls"
     }
@@ -782,28 +783,28 @@ impl yoagent::types::AgentTool for LsTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
+        ctx: ToolContext,
+    ) -> Result<ToolResult, ToolError> {
         let search_path = params["path"].as_str().unwrap_or(".");
         let limit = params["limit"].as_u64().unwrap_or(LS_DEFAULT_LIMIT);
 
         let abs_path = resolve_path(search_path, &self.cwd);
 
         if !self.operations.path_exists(&abs_path).unwrap_or(false) {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Path not found: {}",
                 abs_path.display()
             )));
         }
         if !self.operations.is_dir(&abs_path).unwrap_or(false) {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Not a directory: {}",
                 abs_path.display()
             )));
         }
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         let entries: Vec<String> = match self.operations.read_dir(&abs_path) {
@@ -824,20 +825,17 @@ impl yoagent::types::AgentTool for LsTool {
                     .collect()
             }
             Err(e) => {
-                return Err(yoagent::types::ToolError::Failed(format!(
-                    "Cannot read directory: {}",
-                    e
-                )));
+                return Err(ToolError::Failed(format!("Cannot read directory: {}", e)));
             }
         };
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         if entries.is_empty() {
-            return Ok(yoagent::types::ToolResult {
-                content: vec![yoagent::types::Content::Text {
+            return Ok(ToolResult {
+                content: vec![Content::Text {
                     text: "(empty directory)".to_string(),
                 }],
                 details: serde_json::Value::Null,
@@ -853,8 +851,8 @@ impl yoagent::types::AgentTool for LsTool {
             ));
         }
 
-        Ok(yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text { text: output }],
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
             details: serde_json::Value::Null,
         })
     }

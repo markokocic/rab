@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use unicode_normalization::UnicodeNormalization;
+use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ── EditOperations (pluggable) ─────────────────────────────────────
 
@@ -807,7 +808,7 @@ fn compute_edits_diff(
 }
 
 #[async_trait::async_trait]
-impl yoagent::types::AgentTool for EditTool {
+impl AgentTool for EditTool {
     fn name(&self) -> &str {
         "edit"
     }
@@ -854,19 +855,17 @@ impl yoagent::types::AgentTool for EditTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> std::result::Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
+        ctx: ToolContext,
+    ) -> std::result::Result<ToolResult, ToolError> {
         let path_str = params["path"]
             .as_str()
-            .ok_or_else(|| {
-                yoagent::types::ToolError::InvalidArgs("Missing 'path' argument".into())
-            })?
+            .ok_or_else(|| ToolError::InvalidArgs("Missing 'path' argument".into()))?
             .to_string();
         let edits: Vec<Edit> = serde_json::from_value(params["edits"].clone())
-            .map_err(|e| yoagent::types::ToolError::InvalidArgs(format!("Invalid edits: {}", e)))?;
+            .map_err(|e| ToolError::InvalidArgs(format!("Invalid edits: {}", e)))?;
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         let cwd = self.cwd.clone();
@@ -956,11 +955,11 @@ impl yoagent::types::AgentTool for EditTool {
             },
         )
         .await
-        .map_err(|e| yoagent::types::ToolError::Failed(e.to_string()))?;
+        .map_err(|e| ToolError::Failed(e.to_string()))?;
 
         let (msg, details) = output;
-        Ok(yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text { text: msg }],
+        Ok(ToolResult {
+            content: vec![Content::Text { text: msg }],
             details,
         })
     }
@@ -1377,8 +1376,8 @@ mod tests {
         (tool, tmp)
     }
 
-    fn tool_ctx() -> yoagent::types::ToolContext {
-        yoagent::types::ToolContext {
+    fn tool_ctx() -> ToolContext {
+        ToolContext {
             tool_call_id: "id".into(),
             tool_name: "edit".into(),
             cancel: tokio_util::sync::CancellationToken::new(),
@@ -1387,11 +1386,11 @@ mod tests {
         }
     }
 
-    fn yo_msg_text(content: &[yoagent::types::Content]) -> String {
+    fn yo_msg_text(content: &[Content]) -> String {
         content
             .iter()
             .filter_map(|c| {
-                if let yoagent::types::Content::Text { text } = c {
+                if let Content::Text { text } = c {
                     Some(text.as_str())
                 } else {
                     None

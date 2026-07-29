@@ -8,6 +8,7 @@ use std::sync::{
 use crate::extension::coerce::{coerce_with_json_schema, validate_tool_arguments};
 use crate::extension::hooks::{run_after_hooks, run_before_hooks};
 use crate::extension::traits::ToolRenderer;
+use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ── Tool hook types ────────────────────────────────────────────
 
@@ -17,8 +18,7 @@ pub type BeforeHook = Arc<dyn Fn(&serde_json::Value) -> Option<BeforeToolCallRes
 
 /// An after-tool-call hook: receives the result and error flag, returns
 /// optional overrides. Matching pi's `afterToolCall`.
-pub type AfterHook =
-    Arc<dyn Fn(&yoagent::types::ToolResult, bool) -> Option<AfterToolCallResult> + Send + Sync>;
+pub type AfterHook = Arc<dyn Fn(&ToolResult, bool) -> Option<AfterToolCallResult> + Send + Sync>;
 
 /// A tool hook registration: pairs a tool name with optional before/after hooks.
 pub struct HookRegistration {
@@ -35,7 +35,7 @@ pub struct BeforeToolCallResult {
 
 /// Partial override returned from `after_tool_call` (matching pi's `AfterToolCallResult`).
 pub struct AfterToolCallResult {
-    pub content: Option<Vec<yoagent::types::Content>>,
+    pub content: Option<Vec<Content>>,
     pub details: Option<serde_json::Value>,
     pub is_error: Option<bool>,
 }
@@ -47,7 +47,7 @@ pub struct AfterToolCallResult {
 /// Mirrors pi's `ToolDefinition` which carries `promptSnippet`,
 /// `promptGuidelines` and `prepareArguments` directly on the tool definition.
 pub struct ToolDefinition {
-    pub tool: Box<dyn yoagent::types::AgentTool>,
+    pub tool: Box<dyn AgentTool>,
     /// One-line snippet for the "Available tools" section of the system prompt.
     pub snippet: &'static str,
     /// Guideline bullets for the "Guidelines" section of the system prompt.
@@ -57,14 +57,13 @@ pub struct ToolDefinition {
     /// Called before tool execution, after argument validation.
     pub before_tool_call: Option<fn(&serde_json::Value) -> Option<BeforeToolCallResult>>,
     /// Called after tool execution, before the result is returned.
-    pub after_tool_call:
-        Option<fn(&yoagent::types::ToolResult, bool) -> Option<AfterToolCallResult>>,
+    pub after_tool_call: Option<fn(&ToolResult, bool) -> Option<AfterToolCallResult>>,
     /// Tool-specific renderer for the TUI.
     pub renderer: Option<Arc<dyn ToolRenderer>>,
 }
 
 #[async_trait::async_trait]
-impl yoagent::types::AgentTool for ToolDefinition {
+impl AgentTool for ToolDefinition {
     fn name(&self) -> &str {
         self.tool.name()
     }
@@ -84,10 +83,10 @@ impl yoagent::types::AgentTool for ToolDefinition {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> std::result::Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
+        ctx: ToolContext,
+    ) -> std::result::Result<ToolResult, ToolError> {
         let mut params = match self.prepare_arguments {
-            Some(prepare) => prepare(params).map_err(yoagent::types::ToolError::InvalidArgs)?,
+            Some(prepare) => prepare(params).map_err(ToolError::InvalidArgs)?,
             None => params,
         };
         // Step 1: type coercion
@@ -96,8 +95,7 @@ impl yoagent::types::AgentTool for ToolDefinition {
 
         // Step 2: validate against schema
         let tool_name = self.tool.name();
-        validate_tool_arguments(tool_name, &schema, &params)
-            .map_err(yoagent::types::ToolError::InvalidArgs)?;
+        validate_tool_arguments(tool_name, &schema, &params).map_err(ToolError::InvalidArgs)?;
 
         // Step 3: before_tool_call hook
         if let Some(ref hook) = self.before_tool_call
@@ -109,7 +107,7 @@ impl yoagent::types::AgentTool for ToolDefinition {
             } else {
                 result.reason
             };
-            return Err(yoagent::types::ToolError::Failed(reason));
+            return Err(ToolError::Failed(reason));
         }
 
         // Step 3b: extension before-execution hooks
@@ -121,7 +119,7 @@ impl yoagent::types::AgentTool for ToolDefinition {
             } else {
                 result.reason
             };
-            return Err(yoagent::types::ToolError::Failed(reason));
+            return Err(ToolError::Failed(reason));
         }
 
         // Step 4: execute the inner tool
@@ -130,8 +128,8 @@ impl yoagent::types::AgentTool for ToolDefinition {
             Err(e) => {
                 let err_text = e.to_string();
                 (
-                    yoagent::types::ToolResult {
-                        content: vec![yoagent::types::Content::Text { text: err_text }],
+                    ToolResult {
+                        content: vec![Content::Text { text: err_text }],
                         details: serde_json::Value::Null,
                     },
                     true,
@@ -172,7 +170,7 @@ impl yoagent::types::AgentTool for ToolDefinition {
                 .content
                 .iter()
                 .filter_map(|c| {
-                    if let yoagent::types::Content::Text { text } = c {
+                    if let Content::Text { text } = c {
                         Some(text.as_str())
                     } else {
                         None
@@ -180,7 +178,7 @@ impl yoagent::types::AgentTool for ToolDefinition {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            Err(yoagent::types::ToolError::Failed(error_text))
+            Err(ToolError::Failed(error_text))
         } else {
             Ok(tool_result)
         }

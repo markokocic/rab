@@ -9,6 +9,7 @@ use base64::Engine as _;
 use std::path::Path;
 use std::sync::Arc;
 use unicode_normalization::UnicodeNormalization;
+use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ── ReadOperations (pluggable) ───────────────────────────────────
 
@@ -305,7 +306,7 @@ fn truncate_head(content: &str, max_lines: usize, max_bytes: usize) -> Truncatio
 }
 
 #[async_trait::async_trait]
-impl yoagent::types::AgentTool for ReadTool {
+impl AgentTool for ReadTool {
     fn name(&self) -> &str {
         "read"
     }
@@ -341,18 +342,18 @@ impl yoagent::types::AgentTool for ReadTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> std::result::Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
-        let path = params["path"].as_str().ok_or_else(|| {
-            yoagent::types::ToolError::InvalidArgs("Missing 'path' argument".into())
-        })?;
+        ctx: ToolContext,
+    ) -> std::result::Result<ToolResult, ToolError> {
+        let path = params["path"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Missing 'path' argument".into()))?;
         let offset = params["offset"].as_u64().map(|o| o as usize).unwrap_or(0);
         let limit = params["limit"].as_u64().map(|l| l as usize);
 
         let abs_path = resolve_read_path(path, &self.cwd);
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         // Check if the file is an image (magic byte detection, matching pi)
@@ -364,7 +365,7 @@ impl yoagent::types::AgentTool for ReadTool {
                 .to_string();
             let file_len = self.operations.file_size(&abs_path).unwrap_or(0) as usize;
             let binary = self.operations.read_file(&abs_path).map_err(|e| {
-                yoagent::types::ToolError::Failed(format!(
+                ToolError::Failed(format!(
                     "Failed to read image {}: {}",
                     abs_path.display(),
                     e
@@ -380,8 +381,8 @@ impl yoagent::types::AgentTool for ReadTool {
                 file_name,
                 b64,
             );
-            return Ok(yoagent::types::ToolResult {
-                content: vec![yoagent::types::Content::Text { text: msg }],
+            return Ok(ToolResult {
+                content: vec![Content::Text { text: msg }],
                 details: serde_json::json!({
                     "mimeType": mime,
                     "fileName": file_name,
@@ -392,11 +393,7 @@ impl yoagent::types::AgentTool for ReadTool {
         }
 
         let content = self.operations.read_text_file(&abs_path).map_err(|e| {
-            yoagent::types::ToolError::Failed(format!(
-                "Failed to read {}: {}",
-                abs_path.display(),
-                e
-            ))
+            ToolError::Failed(format!("Failed to read {}: {}", abs_path.display(), e))
         })?;
 
         let all_lines: Vec<&str> = content.split('\n').collect();
@@ -408,14 +405,14 @@ impl yoagent::types::AgentTool for ReadTool {
 
         let start_line = if offset > 0 { offset - 1 } else { 0 };
         if start_line >= total_file_lines {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Offset {} is beyond end of file ({} lines total)",
                 offset, total_file_lines
             )));
         }
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         let selected_content: String;
@@ -445,8 +442,8 @@ impl yoagent::types::AgentTool for ReadTool {
                 path,
                 DEFAULT_MAX_BYTES,
             );
-            return Ok(yoagent::types::ToolResult {
-                content: vec![yoagent::types::Content::Text { text: msg }],
+            return Ok(ToolResult {
+                content: vec![Content::Text { text: msg }],
                 details: serde_json::json!({
                     "truncation": {
                         "truncated": true,
@@ -515,8 +512,8 @@ impl yoagent::types::AgentTool for ReadTool {
             output = trimmed.join("\n");
         }
 
-        Ok(yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text { text: output }],
+        Ok(ToolResult {
+            content: vec![Content::Text { text: output }],
             details: details.unwrap_or(serde_json::Value::Null),
         })
     }
@@ -893,8 +890,8 @@ mod tests {
         )
     }
 
-    fn tool_ctx() -> yoagent::types::ToolContext {
-        yoagent::types::ToolContext {
+    fn tool_ctx() -> ToolContext {
+        ToolContext {
             tool_call_id: "id".into(),
             tool_name: "read".into(),
             cancel: tokio_util::sync::CancellationToken::new(),
@@ -903,11 +900,11 @@ mod tests {
         }
     }
 
-    fn yo_msg_text(content: &[yoagent::types::Content]) -> String {
+    fn yo_msg_text(content: &[Content]) -> String {
         content
             .iter()
             .filter_map(|c| {
-                if let yoagent::types::Content::Text { text } = c {
+                if let Content::Text { text } = c {
                     Some(text.as_str())
                 } else {
                     None
@@ -922,7 +919,7 @@ mod tests {
         yo_msg_text(&result.content)
     }
 
-    async fn exec_full(tool: &ReadTool, args: serde_json::Value) -> yoagent::types::ToolResult {
+    async fn exec_full(tool: &ReadTool, args: serde_json::Value) -> ToolResult {
         tool.execute(args, tool_ctx()).await.unwrap()
     }
 
@@ -1270,7 +1267,7 @@ mod tests {
         let result = tool
             .execute(
                 serde_json::json!({"path": path.to_str().unwrap()}),
-                yoagent::types::ToolContext {
+                ToolContext {
                     tool_call_id: "id".into(),
                     tool_name: "read".into(),
                     cancel,

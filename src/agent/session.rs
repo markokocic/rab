@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use yoagent::Session as YoagentSession;
-use yoagent::types::{AgentMessage, Content, ExtensionMessage, Message, StopReason};
+use yoagent::types::{AgentMessage, Content, ExtensionMessage, Message, StopReason, now_ms};
 
 // ── Extension kinds for metadata entries ──────────────────────────
 
@@ -423,12 +423,10 @@ impl Session {
             Some(id) => id.to_string(),
             None => return false,
         };
-        let is_user = self.inner.entry(&head_id).is_some_and(|e| {
-            matches!(
-                &e.message,
-                yoagent::types::AgentMessage::Llm(yoagent::types::Message::User { .. })
-            )
-        });
+        let is_user = self
+            .inner
+            .entry(&head_id)
+            .is_some_and(|e| matches!(&e.message, AgentMessage::Llm(Message::User { .. })));
         if !is_user {
             return false;
         }
@@ -607,7 +605,7 @@ impl Session {
         // Fallback: extract model from assistant messages.
         if model.is_none() {
             for entry in &path {
-                if let Some(yoagent::types::Message::Assistant {
+                if let Some(Message::Assistant {
                     model: m,
                     provider: p,
                     ..
@@ -632,8 +630,8 @@ impl Session {
                 "The conversation history before this point was compacted into the following summary:\n\n<summary>\n{}\n</summary>",
                 summary
             );
-            msgs.push(AgentMessage::Llm(yoagent::types::Message::User {
-                content: vec![yoagent::types::Content::Text { text: comp_text }],
+            msgs.push(AgentMessage::Llm(Message::User {
+                content: vec![Content::Text { text: comp_text }],
                 timestamp: Utc::now().timestamp_millis() as u64,
             }));
 
@@ -730,7 +728,7 @@ pub struct SessionContext {
 fn append_to_messages(entry: &yoagent::session::SessionEntry, msgs: &mut Vec<AgentMessage>) {
     if let Some(llm_msg) = entry.message.as_llm() {
         // Skip provider/diagnostic error messages.
-        if let yoagent::types::Message::Assistant {
+        if let Message::Assistant {
             error_message: Some(_),
             ..
         } = llm_msg
@@ -747,8 +745,8 @@ fn append_to_messages(entry: &yoagent::session::SessionEntry, msgs: &mut Vec<Age
                     "The following is a summary of a branch that this conversation came back from:\n\n<summary>\n{}\n</summary>",
                     summary
                 );
-                msgs.push(AgentMessage::Llm(yoagent::types::Message::User {
-                    content: vec![yoagent::types::Content::Text { text: bs_text }],
+                msgs.push(AgentMessage::Llm(Message::User {
+                    content: vec![Content::Text { text: bs_text }],
                     timestamp: Utc::now().timestamp_millis() as u64,
                 }));
             }
@@ -801,18 +799,16 @@ pub fn format_session_info(session: &Session) -> String {
     for entry in entries {
         if let Some(llm_msg) = entry.message.as_llm() {
             message_count += 1;
-            if message_is_user(&yoagent::types::AgentMessage::Llm(llm_msg.clone())) {
+            if message_is_user(&AgentMessage::Llm(llm_msg.clone())) {
                 user_messages += 1;
-            } else if message_is_assistant(&yoagent::types::AgentMessage::Llm(llm_msg.clone())) {
+            } else if message_is_assistant(&AgentMessage::Llm(llm_msg.clone())) {
                 assistant_messages += 1;
-                let tc_count =
-                    message_tool_call_count(&yoagent::types::AgentMessage::Llm(llm_msg.clone()));
+                let tc_count = message_tool_call_count(&AgentMessage::Llm(llm_msg.clone()));
                 tool_calls += tc_count;
-            } else if message_is_tool_result(&yoagent::types::AgentMessage::Llm(llm_msg.clone())) {
+            } else if message_is_tool_result(&AgentMessage::Llm(llm_msg.clone())) {
                 tool_results += 1;
             }
-            if let Some(usage) = message_usage(&yoagent::types::AgentMessage::Llm(llm_msg.clone()))
-            {
+            if let Some(usage) = message_usage(&AgentMessage::Llm(llm_msg.clone())) {
                 input_tokens += usage.input;
                 output_tokens += usage.output;
                 cache_read_tokens += usage.cache_read;
@@ -993,13 +989,13 @@ pub fn load_session_info(path: &Path) -> Option<SessionInfo> {
 fn message_text(msg: &AgentMessage) -> Option<String> {
     match msg {
         AgentMessage::Llm(m) => match m {
-            yoagent::types::Message::User { content, .. }
-            | yoagent::types::Message::Assistant { content, .. }
-            | yoagent::types::Message::ToolResult { content, .. } => Some(
+            Message::User { content, .. }
+            | Message::Assistant { content, .. }
+            | Message::ToolResult { content, .. } => Some(
                 content
                     .iter()
                     .filter_map(|c| {
-                        if let yoagent::types::Content::Text { text } = c {
+                        if let Content::Text { text } = c {
                             Some(text.as_str())
                         } else {
                             None
@@ -1218,7 +1214,7 @@ fn insert_synthetic_results(
                     text: "No result provided".into(),
                 }],
                 is_error: true,
-                timestamp: yoagent::types::now_ms(),
+                timestamp: now_ms(),
             }));
         }
     }

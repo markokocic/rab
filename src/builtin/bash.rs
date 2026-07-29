@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tokio::sync::{Mutex as TokioMutex, mpsc::UnboundedSender};
+use yoagent::types::{AgentTool, Content, ToolContext, ToolError, ToolResult};
 
 // ── BashOperations (pluggable) ────────────────────────────────────
 
@@ -311,8 +312,8 @@ fn finish_bash_execution(
     exit_code: i32,
     cancelled: bool,
     timed_out: Option<u64>,
-    ctx: &yoagent::types::ToolContext,
-) -> std::result::Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
+    ctx: &ToolContext,
+) -> std::result::Result<ToolResult, ToolError> {
     let trunc = truncate_tail(combined, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES);
 
     let mut result_text = if trunc.content.is_empty() {
@@ -401,7 +402,7 @@ fn finish_bash_execution(
     };
 
     emit_update(ctx, final_output.clone(), details.clone());
-    Err(yoagent::types::ToolError::Failed(final_output))
+    Err(ToolError::Failed(final_output))
 }
 
 // ── Bash execution helpers (was AgentTool impl, now in yoagent) ──
@@ -584,7 +585,7 @@ fn strip_context_truncation_footer(output: &str) -> String {
 }
 
 #[async_trait::async_trait]
-impl yoagent::types::AgentTool for BashTool {
+impl AgentTool for BashTool {
     fn name(&self) -> &str {
         "bash"
     }
@@ -615,16 +616,16 @@ impl yoagent::types::AgentTool for BashTool {
     async fn execute(
         &self,
         params: serde_json::Value,
-        ctx: yoagent::types::ToolContext,
-    ) -> std::result::Result<yoagent::types::ToolResult, yoagent::types::ToolError> {
-        let command = params["command"].as_str().ok_or_else(|| {
-            yoagent::types::ToolError::InvalidArgs("Missing 'command' argument".into())
-        })?;
+        ctx: ToolContext,
+    ) -> std::result::Result<ToolResult, ToolError> {
+        let command = params["command"]
+            .as_str()
+            .ok_or_else(|| ToolError::InvalidArgs("Missing 'command' argument".into()))?;
         let timeout = params["timeout"].as_u64();
         let started_at = Instant::now();
 
         if ctx.cancel.is_cancelled() {
-            return Err(yoagent::types::ToolError::Cancelled);
+            return Err(ToolError::Cancelled);
         }
 
         // Apply command prefix if set
@@ -636,7 +637,7 @@ impl yoagent::types::AgentTool for BashTool {
 
         // Check that the working directory exists
         if !self.cwd.exists() {
-            return Err(yoagent::types::ToolError::Failed(format!(
+            return Err(ToolError::Failed(format!(
                 "Working directory does not exist: {}\nCannot execute bash commands.",
                 self.cwd.display()
             )));
@@ -684,9 +685,8 @@ impl yoagent::types::AgentTool for BashTool {
         }
 
         let mut child =
-            spawn_bash_command(&effective_command, &self.cwd, self.shell_path.as_deref()).map_err(
-                |e| yoagent::types::ToolError::Failed(format!("Failed to spawn command: {}", e)),
-            )?;
+            spawn_bash_command(&effective_command, &self.cwd, self.shell_path.as_deref())
+                .map_err(|e| ToolError::Failed(format!("Failed to spawn command: {}", e)))?;
 
         let pid = child.id().unwrap_or(0);
 
@@ -697,11 +697,11 @@ impl yoagent::types::AgentTool for BashTool {
         let stdout_pipe = child
             .stdout
             .take()
-            .ok_or_else(|| yoagent::types::ToolError::Failed("Failed to capture stdout".into()))?;
+            .ok_or_else(|| ToolError::Failed("Failed to capture stdout".into()))?;
         let stderr_pipe = child
             .stderr
             .take()
-            .ok_or_else(|| yoagent::types::ToolError::Failed("Failed to capture stderr".into()))?;
+            .ok_or_else(|| ToolError::Failed("Failed to capture stderr".into()))?;
 
         use tokio::io::AsyncReadExt;
         let read_task = tokio::spawn(async move {
@@ -759,7 +759,7 @@ impl yoagent::types::AgentTool for BashTool {
 
         // Send initial empty update
         if let Some(ref on_update) = ctx.on_update {
-            on_update(yoagent::types::ToolResult {
+            on_update(ToolResult {
                 content: vec![],
                 details: serde_json::Value::Null,
             });
@@ -876,22 +876,15 @@ fn format_status_output(result_text: &str, status_msg: &str) -> String {
 }
 
 /// Build a ToolResult with text content and optional details.
-fn into_tool_result(
-    text: String,
-    details: Option<serde_json::Value>,
-) -> yoagent::types::ToolResult {
-    yoagent::types::ToolResult {
-        content: vec![yoagent::types::Content::Text { text }],
+fn into_tool_result(text: String, details: Option<serde_json::Value>) -> ToolResult {
+    ToolResult {
+        content: vec![Content::Text { text }],
         details: details.unwrap_or(serde_json::Value::Null),
     }
 }
 
 /// Send an update to the context callback.
-fn emit_update(
-    ctx: &yoagent::types::ToolContext,
-    text: String,
-    details: Option<serde_json::Value>,
-) {
+fn emit_update(ctx: &ToolContext, text: String, details: Option<serde_json::Value>) {
     if let Some(ref on_update) = ctx.on_update {
         on_update(into_tool_result(text, details));
     }
@@ -943,8 +936,8 @@ mod tests {
     use super::*;
     use yoagent::AgentTool;
 
-    fn tool_ctx() -> yoagent::types::ToolContext {
-        yoagent::types::ToolContext {
+    fn tool_ctx() -> ToolContext {
+        ToolContext {
             tool_call_id: "id".into(),
             tool_name: "bash".into(),
             cancel: tokio_util::sync::CancellationToken::new(),
@@ -953,11 +946,11 @@ mod tests {
         }
     }
 
-    fn yo_msg_text(content: &[yoagent::types::Content]) -> String {
+    fn yo_msg_text(content: &[Content]) -> String {
         content
             .iter()
             .filter_map(|c| {
-                if let yoagent::types::Content::Text { text } = c {
+                if let Content::Text { text } = c {
                     Some(text.as_str())
                 } else {
                     None
@@ -1004,7 +997,7 @@ mod tests {
         let result = tool
             .execute(
                 serde_json::json!({"command": "sleep 10"}),
-                yoagent::types::ToolContext {
+                ToolContext {
                     tool_call_id: "id".into(),
                     tool_name: "bash".into(),
                     cancel,
@@ -1196,7 +1189,7 @@ mod tests {
         let handle = tokio::spawn(async move {
             tool.execute(
                 serde_json::json!({"command": "sleep 30"}),
-                yoagent::types::ToolContext {
+                ToolContext {
                     tool_call_id: "id".into(),
                     tool_name: "bash".into(),
                     cancel: cancel_ctx,

@@ -10,6 +10,7 @@ use std::sync::RwLock;
 use crate::extension::types::{
     AfterHook, AfterToolCallResult, BeforeHook, BeforeToolCallResult, HookRegistration,
 };
+use yoagent::types::ToolResult;
 
 struct ToolHookSet {
     before: Vec<BeforeHook>,
@@ -72,7 +73,7 @@ pub fn run_before_hooks(tool_name: &str, args: &serde_json::Value) -> Option<Bef
 /// so the hook system is reentrant-safe.
 pub fn run_after_hooks(
     tool_name: &str,
-    result: &yoagent::types::ToolResult,
+    result: &ToolResult,
     is_error: bool,
 ) -> Option<AfterToolCallResult> {
     let hooks: Vec<AfterHook> = {
@@ -108,6 +109,7 @@ pub fn run_after_hooks(
 mod tests {
     use super::*;
     use std::sync::Arc;
+    use yoagent::types::Content;
 
     fn blocking_before() -> BeforeHook {
         Arc::new(|_: &serde_json::Value| {
@@ -123,9 +125,9 @@ mod tests {
     }
 
     fn content_after() -> AfterHook {
-        Arc::new(|_: &yoagent::types::ToolResult, _: bool| {
+        Arc::new(|_: &ToolResult, _: bool| {
             Some(AfterToolCallResult {
-                content: Some(vec![yoagent::types::Content::Text {
+                content: Some(vec![Content::Text {
                     text: "overridden".to_string(),
                 }]),
                 details: None,
@@ -135,7 +137,7 @@ mod tests {
     }
 
     fn err_flag_after() -> AfterHook {
-        Arc::new(|_: &yoagent::types::ToolResult, is_error: bool| {
+        Arc::new(|_: &ToolResult, is_error: bool| {
             Some(AfterToolCallResult {
                 content: None,
                 details: None,
@@ -144,9 +146,9 @@ mod tests {
         })
     }
 
-    fn make_result() -> yoagent::types::ToolResult {
-        yoagent::types::ToolResult {
-            content: vec![yoagent::types::Content::Text {
+    fn make_result() -> ToolResult {
+        ToolResult {
+            content: vec![Content::Text {
                 text: "original".to_string(),
             }],
             details: serde_json::Value::Null,
@@ -199,7 +201,7 @@ mod tests {
         assert!(o.content.is_some());
         let content = o.content.unwrap();
         match &content[0] {
-            yoagent::types::Content::Text { text } => {
+            Content::Text { text } => {
                 assert_eq!(text, "overridden");
             }
             _ => panic!("Expected Text content"),

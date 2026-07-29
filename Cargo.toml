@@ -72,7 +72,7 @@ rab-tui = { path = "tui" }
 regex = "1.12.4"
 base64 = "0.23"
 tokio-util = "0.7"
-yoagent = "0.13.3"
+yoagent = "0.14.0"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls", "socks", "form", "blocking"] }
 reqwest-eventsource = { package = "kameleoon-reqwest-eventsource", version = "0.6" }
 futures = "0.3"

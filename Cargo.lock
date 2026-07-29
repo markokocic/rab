@@ -3253,9 +3253,9 @@ dependencies = [
 
 [[package]]
 name = "yoagent"
-version = "0.13.3"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13a55c04b28f3b1c5e3a78d14a63c37555dc91b5caf59f0bf31da35821ae9ed3"
+checksum = "6a67274ec39b99bd939eaad1f24c3ce0cfdbdfc813a31f1c3ab8f23881b34953"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
